@@ -1,0 +1,1123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Performance Profiling Lab — Matrix Multiplication in C, Go &amp; Rust</title>
+<style>
+  :root {
+    --bg: #f8fafc;
+    --surface: #ffffff;
+    --surface-alt: #f1f5f9;
+    --text: #0f172a;
+    --text-muted: #475569;
+    --border: #e2e8f0;
+    --accent: #2563eb;
+    --accent-soft: #dbeafe;
+    --c-color: #0ea5e9;
+    --rust-color: #ea580c;
+    --go-color: #10b981;
+    --code-bg: #0f172a;
+    --code-text: #e2e8f0;
+    --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+    --radius: 12px;
+  }
+  [data-theme="dark"] {
+    --bg: #0b1120;
+    --surface: #111827;
+    --surface-alt: #1e293b;
+    --text: #f1f5f9;
+    --text-muted: #94a3b8;
+    --border: #334155;
+    --accent: #60a5fa;
+    --accent-soft: #1e3a8a;
+    --code-bg: #020617;
+    --code-text: #e2e8f0;
+    --shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.65;
+    font-size: 15.5px;
+  }
+  .layout {
+    display: grid;
+    grid-template-columns: 260px minmax(0, 1fr);
+    min-height: 100vh;
+  }
+  aside.sidebar {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    padding: 24px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .brand {
+    font-weight: 800;
+    font-size: 1.05rem;
+    letter-spacing: -0.02em;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .brand-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, var(--c-color), var(--rust-color));
+  }
+  .nav-group-label {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+    font-weight: 700;
+    margin: 10px 0 4px 10px;
+  }
+  nav a {
+    display: block;
+    padding: 6px 10px;
+    border-radius: 8px;
+    color: var(--text-muted);
+    text-decoration: none;
+    font-size: 0.88rem;
+    font-weight: 500;
+    transition: background 0.15s, color 0.15s;
+  }
+  nav a:hover {
+    background: var(--surface-alt);
+    color: var(--text);
+  }
+  .theme-btn {
+    margin-top: auto;
+    padding: 8px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface-alt);
+    color: var(--text);
+    cursor: pointer;
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+  .theme-btn:hover { border-color: var(--accent); }
+  main {
+    padding: 36px 48px 80px;
+    max-width: 1080px;
+    width: 100%;
+  }
+  header.hero {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 32px;
+    box-shadow: var(--shadow);
+    margin-bottom: 32px;
+  }
+  .badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .badge {
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface-alt);
+    color: var(--text-muted);
+  }
+  .badge.c { border-color: var(--c-color); color: var(--c-color); }
+  .badge.rust { border-color: var(--rust-color); color: var(--rust-color); }
+  .badge.go { border-color: var(--go-color); color: var(--go-color); }
+  h1 {
+    font-size: 2rem;
+    line-height: 1.2;
+    margin: 0 0 12px;
+    letter-spacing: -0.025em;
+  }
+  .subtitle {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 1.02rem;
+  }
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 14px;
+    margin-top: 24px;
+  }
+  .kpi {
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+  }
+  .kpi .label { font-size: 0.78rem; color: var(--text-muted); font-weight: 600; }
+  .kpi .val { font-size: 1.45rem; font-weight: 800; margin-top: 2px; letter-spacing: -0.02em; }
+  .kpi .note { font-size: 0.76rem; color: var(--text-muted); }
+  section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 28px 32px;
+    box-shadow: var(--shadow);
+    margin-bottom: 24px;
+  }
+  h2 {
+    margin: 0 0 14px;
+    font-size: 1.4rem;
+    letter-spacing: -0.02em;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 8px;
+  }
+  h3 {
+    margin: 22px 0 8px;
+    font-size: 1.08rem;
+  }
+  p { margin: 0 0 12px; }
+  ul, ol { margin: 6px 0 14px 20px; padding: 0; }
+  li { margin-bottom: 6px; }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    font-size: 0.88em;
+    background: var(--surface-alt);
+    padding: 2px 6px;
+    border-radius: 5px;
+    border: 1px solid var(--border);
+  }
+  pre {
+    background: var(--code-bg);
+    color: var(--code-text);
+    padding: 16px 18px;
+    border-radius: 10px;
+    overflow-x: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    font-size: 0.85rem;
+    line-height: 1.55;
+    margin: 10px 0 16px;
+  }
+  pre code {
+    background: transparent;
+    border: none;
+    padding: 0;
+    color: inherit;
+    font-size: inherit;
+  }
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 16px;
+    margin: 14px 0;
+  }
+  .grid-3 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 14px;
+    margin: 14px 0;
+  }
+  .card {
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px 18px;
+  }
+  .card h4 { margin: 0 0 6px; font-size: 0.98rem; }
+  .callout {
+    border-left: 4px solid var(--accent);
+    background: var(--surface-alt);
+    padding: 14px 18px;
+    border-radius: 0 8px 8px 0;
+    margin: 14px 0;
+    font-size: 0.94rem;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 14px 0;
+    font-size: 0.92rem;
+  }
+  th, td {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+  }
+  th {
+    background: var(--surface-alt);
+    font-weight: 700;
+    font-size: 0.82rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+  }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .lang-pill {
+    display: inline-block;
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    color: #fff;
+  }
+  .pill-c { background: var(--c-color); }
+  .pill-rust { background: var(--rust-color); }
+  .pill-go { background: var(--go-color); }
+
+  /* Bar Charts */
+  .chart-wrap { margin: 18px 0; }
+  .chart-legend {
+    display: flex;
+    gap: 18px;
+    font-size: 0.84rem;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+  }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+  .legend-swatch { width: 12px; height: 12px; border-radius: 3px; }
+  .bar-group { margin-bottom: 16px; }
+  .bar-group-title { font-size: 0.88rem; font-weight: 700; margin-bottom: 6px; }
+  .bar-row {
+    display: grid;
+    grid-template-columns: 54px 1fr 110px;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 5px;
+    font-size: 0.84rem;
+  }
+  .bar-track {
+    height: 18px;
+    background: var(--surface-alt);
+    border-radius: 5px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+  .bar-fill {
+    height: 100%;
+    border-radius: 4px;
+    transition: width 0.5s ease;
+  }
+  .bar-val { font-variant-numeric: tabular-nums; text-align: right; color: var(--text-muted); font-weight: 600; }
+
+  /* Memory diagram */
+  .mem-diagram {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 14px;
+    margin: 14px 0;
+  }
+  .mem-box {
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    text-align: center;
+  }
+  .mem-grid {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 3px;
+    max-width: 150px;
+    margin: 10px auto;
+  }
+  .cell {
+    aspect-ratio: 1;
+    border-radius: 3px;
+    background: var(--border);
+  }
+  .cell.hit { background: #10b981; }
+  .cell.miss { background: #ef4444; }
+  .cell.tile { background: #2563eb; }
+  .cell.step { background: #f59e0b; }
+
+  /* Interview Q&A */
+  .qa-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 16px;
+    align-items: center;
+  }
+  .qa-controls input {
+    flex: 1;
+    min-width: 220px;
+    padding: 9px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface-alt);
+    color: var(--text);
+    font-size: 0.9rem;
+  }
+  .btn {
+    padding: 8px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface-alt);
+    color: var(--text);
+    cursor: pointer;
+    font-size: 0.84rem;
+    font-weight: 600;
+  }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .qa-cat {
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--accent);
+    font-weight: 800;
+    margin: 22px 0 8px;
+  }
+  details.qa {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin-bottom: 8px;
+    background: var(--surface-alt);
+    overflow: hidden;
+  }
+  details.qa summary {
+    padding: 12px 16px;
+    cursor: pointer;
+    font-weight: 650;
+    list-style: none;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  details.qa summary::-webkit-details-marker { display: none; }
+  details.qa summary::after {
+    content: "+";
+    font-size: 1.2rem;
+    color: var(--text-muted);
+    font-weight: 400;
+    flex-shrink: 0;
+  }
+  details.qa[open] summary::after { content: "−"; }
+  details.qa .ans {
+    padding: 0 16px 14px;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+    padding-top: 12px;
+    font-size: 0.93rem;
+  }
+  .hidden { display: none !important; }
+  footer {
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    margin-top: 24px;
+  }
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+    aside.sidebar { position: relative; height: auto; border-right: none; border-bottom: 1px solid var(--border); }
+    main { padding: 20px; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-dot"></span> Profiling Lab</div>
+    <nav>
+      <div class="nav-group-label">Overview</div>
+      <a href="#purpose">1. Project Purpose</a>
+      <a href="#concepts">2. Core Profiling Concepts</a>
+      <div class="nav-group-label">Implementation</div>
+      <a href="#algorithms">3. Algorithms &amp; Memory Access</a>
+      <a href="#io">4. Input / Output &amp; Structure</a>
+      <a href="#datastructures">5. Data Structures</a>
+      <div class="nav-group-label">Evaluation</div>
+      <a href="#results">6. Benchmark Results</a>
+      <a href="#analysis">7. Deep Analysis</a>
+      <a href="#unique-features">8. Unique Features</a>
+      <a href="#extensions">9. Scope for Extension</a>
+      <div class="nav-group-label">Prep</div>
+      <a href="#interview">10. Interview Q&amp;A (22)</a>
+    </nav>
+    <button class="theme-btn" id="themeToggle" type="button">Toggle Dark / Light</button>
+  </aside>
+
+  <main>
+    <header class="hero">
+      <div class="badges">
+        <span class="badge c">C · GCC -O3 -march=native</span>
+        <span class="badge rust">Rust · Cargo Release</span>
+        <span class="badge go">Go · go build + pprof</span>
+        <span class="badge">N = 1024 · Block = 64</span>
+      </div>
+      <h1>Performance Profiling Lab:<br>Dense Matrix Multiplication</h1>
+      <p class="subtitle">
+        A hands-on comparison of the same compute- and cache-bound algorithm across <strong>C</strong>, <strong>Rust</strong>, and <strong>Go</strong> — demonstrating why memory layout, CPU caches, compiler flags, and measurement discipline matter more than guesswork.
+      </p>
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="label">Fastest Measured Run</div>
+          <div class="val" style="color: var(--c-color);">124.68 ms</div>
+          <div class="note">C tiled · 17.22 GFLOPS</div>
+        </div>
+        <div class="kpi">
+          <div class="label">Max Single-Language Speedup</div>
+          <div class="val">61.1×</div>
+          <div class="note">C naive (7,621 ms) → tiled (125 ms)</div>
+        </div>
+        <div class="kpi">
+          <div class="label">Total FLOPs per Run</div>
+          <div class="val">2.15 GFLOP</div>
+          <div class="note">2 × 1024³ floating-point ops</div>
+        </div>
+        <div class="kpi">
+          <div class="label">Verified Checksum</div>
+          <div class="val" style="font-size: 1.08rem;">26,309,282,503.52</div>
+          <div class="note">Identical across all 9 runs</div>
+        </div>
+      </div>
+    </header>
+
+    <!-- 1. PURPOSE -->
+    <section id="purpose">
+      <h2>1. Project Purpose</h2>
+      <p>
+        The goal of this project is to learn <strong>performance profiling</strong> from first principles by implementing, measuring, and optimizing the <em>exact same algorithm</em> in three systems languages: <strong>C</strong>, <strong>Go</strong>, and <strong>Rust</strong>.
+      </p>
+      <div class="grid-3">
+        <div class="card">
+          <h4>Compare Languages Fairly</h4>
+          <p style="margin:0;">Same inputs, same flat row-major layout, same 64-bit floating-point type, same internal timer, and a checksum to prove identical results.</p>
+        </div>
+        <div class="card">
+          <h4>See Hardware Effects</h4>
+          <p style="margin:0;">Dense matrix multiplication (`O(N³)`) exposes CPU cache misses, spatial/temporal locality, branch/bounds checks, and SIMD auto-vectorization.</p>
+        </div>
+        <div class="card">
+          <h4>Build Profiling Intuition</h4>
+          <p style="margin:0;">Demonstrates the golden rule: <em>benchmark → profile → fix the real bottleneck → verify correctness → repeat.</em></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. CONCEPTS -->
+    <section id="concepts">
+      <h2>2. Core Profiling Concepts</h2>
+      <p>
+        <strong>Profiling</strong> is measuring a program <em>while it executes</em> to find where it spends time and hardware resources (CPU cycles, memory, cache, I/O, or locks).
+      </p>
+      <div class="grid-2">
+        <div class="card">
+          <h4>Benchmarking vs. Profiling</h4>
+          <ul>
+            <li><strong>Benchmarking</strong> measures <em>how fast</em> overall (e.g., <code>124.68 ms</code> / <code>17.22 GFLOPS</code>).</li>
+            <li><strong>Profiling</strong> explains <em>why</em> (e.g., 95% of cycles stalled waiting on L3/DRAM reads inside the inner loop).</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4>Types of Profiling</h4>
+          <ul>
+            <li><strong>CPU Profiling:</strong> Which functions/lines burn cycles (flame graphs).</li>
+            <li><strong>Memory Profiling:</strong> Heap allocations, leaks, GC pressure.</li>
+            <li><strong>Hardware/Cache Profiling:</strong> L1/L2/L3 misses, IPC, branch mispredictions.</li>
+            <li><strong>Concurrency Profiling:</strong> Lock contention, thread/goroutine idle time.</li>
+          </ul>
+        </div>
+      </div>
+      <ul>
+        <li><strong>Cache Line:</strong> Modern CPUs fetch memory in <strong>64-byte chunks</strong> (8 consecutive <code>double</code> / <code>f64</code> values), not single bytes.</li>
+        <li><strong>Spatial Locality:</strong> Accessing contiguous memory addresses (<code>b[k*n + j]</code> as <code>j</code> increments by 1) uses all 8 doubles fetched per cache line.</li>
+        <li><strong>Temporal Locality:</strong> Reusing data already sitting in L1/L2 cache before it gets evicted (the core idea behind <strong>tiling</strong>).</li>
+        <li><strong>SIMD (Auto-Vectorization):</strong> Single Instruction, Multiple Data — instructions like AVX2 process 4× <code>f64</code> values in a single CPU cycle when loops are simple and sequential.</li>
+        <li><strong>Bounds Checking:</strong> Safe languages (Go, Rust) check array indices against slice length at runtime unless the compiler proves the access is always in bounds.</li>
+        <li><strong>Dead-Code Elimination (DCE) Prevention:</strong> Aggressive compilers may delete a computation whose result is never used. Printing a <code>checksum</code> guarantees the multiplication actually executes.</li>
+      </ul>
+    </section>
+
+    <!-- 3. ALGORITHMS -->
+    <section id="algorithms">
+      <h2>3. Algorithms &amp; Memory Access Patterns</h2>
+      <p>
+        All three algorithms compute <code>C = A × B</code> for <code>N × N</code> matrices in <strong>O(N³)</strong> time and <strong>O(N²)</strong> space (<code>24 MiB</code> total for three <code>1024 × 1024</code> matrices of 8-byte floats). The <em>only</em> difference is the order in which memory is visited.
+      </p>
+
+      <div class="mem-diagram">
+        <div class="mem-box">
+          <strong>1. Naive (<code>i-j-k</code>)</strong>
+          <div class="mem-grid" aria-label="Naive strided column access">
+            <div class="cell"></div><div class="cell miss"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+            <div class="cell"></div><div class="cell miss"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+            <div class="cell"></div><div class="cell miss"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+            <div class="cell"></div><div class="cell miss"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+            <div class="cell"></div><div class="cell miss"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+            <div class="cell"></div><div class="cell miss"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+          </div>
+          <small style="color: var(--text-muted);">Reads <code>B</code> column-wise (stride <code>N = 1024</code> → <strong>8 KB jump</strong> per step). Nearly every read is a cache miss.</small>
+        </div>
+        <div class="mem-box">
+          <strong>2. Reordered (<code>i-k-j</code>)</strong>
+          <div class="mem-grid" aria-label="IKJ sequential row access">
+            <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+            <div class="cell hit"></div><div class="cell hit"></div><div class="cell hit"></div><div class="cell hit"></div><div class="cell hit"></div><div class="cell hit"></div>
+            <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+            <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+            <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+            <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+          </div>
+          <small style="color: var(--text-muted);">Reads <code>B</code> and updates <code>C</code> row-wise (stride <strong>1</strong>). Full cache-line use + hardware prefetching + SIMD.</small>
+        </div>
+        <div class="mem-box">
+          <strong>3. Tiled / Blocked (<code>64 × 64</code>)</strong>
+          <div class="mem-grid" aria-label="Tiled cache block access">
+            <div class="cell tile"></div><div class="cell tile"></div><div class="cell tile"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+            <div class="cell tile"></div><div class="cell tile"></div><div class="cell tile"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+            <div class="cell tile"></div><div class="cell tile"></div><div class="cell tile"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+            <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+            <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+            <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+          </div>
+          <small style="color: var(--text-muted);">Processes small <code>64 × 64</code> blocks (<strong>32 KiB</strong> each) so active tiles stay hot in L1/L2 cache.</small>
+        </div>
+      </div>
+
+      <h3>Mode 1: Naive (<code>i → j → k</code>)</h3>
+<pre><code>for i in 0..N:
+  for j in 0..N:
+    sum = 0.0
+    for k in 0..N:
+      sum += A[i*N + k] * B[k*N + j]   // B jumps by N (8,192 bytes) every iteration!
+    C[i*N + j] = sum</code></pre>
+
+      <h3>Mode 2: Cache-Friendly Reordered (<code>i → k → j</code>)</h3>
+<pre><code>fill(C, 0.0)
+for i in 0..N:
+  for k in 0..N:
+    aik = A[i*N + k]                    // Hoisted scalar reused across the whole row
+    for j in 0..N:
+      C[i*N + j] += aik * B[k*N + j]    // Both B and C move sequentially (stride 1)</code></pre>
+
+      <h3>Mode 3: Tiled / Blocked (<code>ii → kk → jj → i → k → j</code>)</h3>
+<pre><code>fill(C, 0.0)
+for ii in (0..N step B):
+  for kk in (0..N step B):
+    for jj in (0..N step B):
+      for i in ii..min(ii+B, N):
+        for k in kk..min(kk+B, N):
+          aik = A[i*N + k]
+          for j in jj..min(jj+B, N):
+            C[i*N + j] += aik * B[k*N + j]  // Reuses hot L1/L2 cache sub-blocks</code></pre>
+      <div class="callout">
+        <strong>Why <code>block = 64</code> works well:</strong> One <code>64 × 64</code> tile of 8-byte doubles is <code>64 × 64 × 8 = 32,768 bytes (32 KiB)</code> — matching typical L1/L2 cache capacities so three tiles (A, B, C) fit comfortably in L2 cache without thrashing.
+      </div>
+    </section>
+
+    <!-- 4. INPUT / OUTPUT -->
+    <section id="io">
+      <h2>4. Input / Output &amp; Project Structure</h2>
+      <div class="grid-2">
+        <div>
+          <h3>Repository Layout</h3>
+<pre><code>Profiling/
+├── c/matmul.c            # C baseline + ikj + tiled
+├── go/
+│   ├── go.mod            # Go module definition
+│   └── main.go           # Go + optional -cpuprofile
+├── rust/
+│   ├── Cargo.toml        # Rust manifest (opt-level=3, debug=true)
+│   └── src/main.rs       # Rust baseline + ikj + tiled
+├── bench.ps1             # Side-by-side build &amp; run script
+├── README.md             # Setup &amp; profiling commands
+└── profiling_report.html # This report</code></pre>
+        </div>
+        <div>
+          <h3>CLI Inputs &amp; Standardized Output</h3>
+          <p><strong>Inputs (all optional, defaults shown):</strong></p>
+          <ul>
+            <li><code>mode</code>: <code>naive</code> | <code>ikj</code> | <code>tiled</code></li>
+            <li><code>N</code>: Matrix dimension (default <code>1024</code>)</li>
+            <li><code>block</code>: Tile size for <code>tiled</code> mode (default <code>64</code>)</li>
+            <li>Go only: <code>-cpuprofile=path.prof</code> for <code>go tool pprof</code></li>
+          </ul>
+          <p><strong>Output format (single parseable line):</strong></p>
+<pre><code>lang=c mode=tiled n=1024 block=64 time_ms=124.68 gflops=17.22 checksum=26309282503.52</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. DATA STRUCTURES -->
+    <section id="datastructures">
+      <h2>5. Data Structures &amp; Memory Layout</h2>
+      <p>
+        Every implementation uses a <strong>flat, contiguous 1D row-major array</strong> instead of a 2D array of pointers (<code>double**</code>, <code>[][]float64</code>, or <code>Vec&lt;Vec&lt;f64&gt;&gt;</code>).
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>Language</th>
+            <th>Container Type</th>
+            <th>Element Size</th>
+            <th>Timer API</th>
+            <th>Memory Lifecycle</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="lang-pill pill-c">C</span></td>
+            <td><code>double *</code> via <code>malloc()</code></td>
+            <td>8 bytes (IEEE 754)</td>
+            <td><code>QueryPerformanceCounter</code> (Windows) / <code>clock_gettime</code></td>
+            <td>Manual <code>free()</code></td>
+          </tr>
+          <tr>
+            <td><span class="lang-pill pill-go">Go</span></td>
+            <td><code>[]float64</code> via <code>make()</code></td>
+            <td>8 bytes (IEEE 754)</td>
+            <td><code>time.Now()</code> / <code>time.Since()</code> (monotonic)</td>
+            <td>Garbage Collector (GC)</td>
+          </tr>
+          <tr>
+            <td><span class="lang-pill pill-rust">Rust</span></td>
+            <td><code>Vec&lt;f64&gt;</code> via <code>vec![]</code></td>
+            <td>8 bytes (IEEE 754)</td>
+            <td><code>std::time::Instant</code> (monotonic)</td>
+            <td>Ownership / automatic <code>Drop</code></td>
+          </tr>
+        </tbody>
+      </table>
+      <ul>
+        <li><strong>Index formula:</strong> Element <code>(i, j)</code> is stored at flat offset <code>i * n + j</code>.</li>
+        <li><strong>Why not 2D nested slices/vectors?</strong> Nested arrays scatter rows across the heap, introduce extra pointer indirection, hurt prefetching, and risk false sharing/fragmentation.</li>
+        <li><strong>Deterministic initialization:</strong>
+          <code>A[i,j] = ((i*131 + j*17) % 100) / 10.0</code>, <code>B[i,j] = ((i*29 + j*97) % 100) / 10.0</code> — reproducible values with no RNG overhead or external data files.</li>
+        <li><strong>Timing isolation:</strong> Only the multiplication call is timed; allocation, initialization, and checksum calculation happen <em>outside</em> the timed window.</li>
+      </ul>
+    </section>
+
+    <!-- 6. BENCHMARK RESULTS -->
+    <section id="results">
+      <h2>6. Benchmark Results (N = 1024, Block = 64)</h2>
+      <p>
+        Measured on Windows with WinLibs GCC (<code>gcc -O3 -march=native -g</code>), Go (<code>go build</code>), and Rust GNU toolchain (<code>cargo build --release</code>, default target CPU). Every run produced the exact same checksum: <code>26309282503.52</code>.
+      </p>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Mode</th>
+            <th>Language</th>
+            <th class="num">Time (ms)</th>
+            <th class="num">Throughput (GFLOPS)</th>
+            <th class="num">Speedup vs. Own Naive</th>
+            <th class="num">vs. Fastest (C tiled)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>naive</code></td>
+            <td><span class="lang-pill pill-c">C</span></td>
+            <td class="num">7,621.44</td>
+            <td class="num">0.28</td>
+            <td class="num">1.0×</td>
+            <td class="num">61.1× slower</td>
+          </tr>
+          <tr>
+            <td><code>naive</code></td>
+            <td><span class="lang-pill pill-rust">Rust</span></td>
+            <td class="num">5,886.52</td>
+            <td class="num">0.36</td>
+            <td class="num">1.0×</td>
+            <td class="num">47.2× slower</td>
+          </tr>
+          <tr>
+            <td><code>naive</code></td>
+            <td><span class="lang-pill pill-go">Go</span></td>
+            <td class="num">7,056.33</td>
+            <td class="num">0.30</td>
+            <td class="num">1.0×</td>
+            <td class="num">56.6× slower</td>
+          </tr>
+          <tr>
+            <td><code>ikj</code></td>
+            <td><span class="lang-pill pill-c">C</span></td>
+            <td class="num">335.80</td>
+            <td class="num">6.40</td>
+            <td class="num"><strong>22.7×</strong></td>
+            <td class="num">2.7× slower</td>
+          </tr>
+          <tr>
+            <td><code>ikj</code></td>
+            <td><span class="lang-pill pill-rust">Rust</span></td>
+            <td class="num">582.17</td>
+            <td class="num">3.69</td>
+            <td class="num"><strong>10.1×</strong></td>
+            <td class="num">4.7× slower</td>
+          </tr>
+          <tr>
+            <td><code>ikj</code></td>
+            <td><span class="lang-pill pill-go">Go</span></td>
+            <td class="num">852.31</td>
+            <td class="num">2.52</td>
+            <td class="num"><strong>8.3×</strong></td>
+            <td class="num">6.8× slower</td>
+          </tr>
+          <tr>
+            <td><code>tiled</code></td>
+            <td><span class="lang-pill pill-c">C</span></td>
+            <td class="num"><strong>124.68</strong></td>
+            <td class="num"><strong>17.22</strong></td>
+            <td class="num"><strong>61.1×</strong></td>
+            <td class="num"><strong>1.0× (baseline)</strong></td>
+          </tr>
+          <tr>
+            <td><code>tiled</code></td>
+            <td><span class="lang-pill pill-rust">Rust</span></td>
+            <td class="num">301.19</td>
+            <td class="num">7.13</td>
+            <td class="num"><strong>19.5×</strong></td>
+            <td class="num">2.4× slower</td>
+          </tr>
+          <tr>
+            <td><code>tiled</code></td>
+            <td><span class="lang-pill pill-go">Go</span></td>
+            <td class="num">786.35</td>
+            <td class="num">2.73</td>
+            <td class="num"><strong>9.0×</strong></td>
+            <td class="num">6.3× slower</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>Execution Time (Lower is Better)</h3>
+      <div class="chart-wrap">
+        <div class="chart-legend">
+          <div class="legend-item"><span class="legend-swatch" style="background: var(--c-color);"></span> C (-O3 -march=native)</div>
+          <div class="legend-item"><span class="legend-swatch" style="background: var(--rust-color);"></span> Rust (release, default CPU)</div>
+          <div class="legend-item"><span class="legend-swatch" style="background: var(--go-color);"></span> Go (go build)</div>
+        </div>
+
+        <div class="bar-group">
+          <div class="bar-group-title">Naive (i-j-k) — Cache-Miss Dominated</div>
+          <div class="bar-row"><span>C</span><div class="bar-track"><div class="bar-fill" style="width: 100%; background: var(--c-color);"></div></div><span class="bar-val">7,621.44 ms</span></div>
+          <div class="bar-row"><span>Rust</span><div class="bar-track"><div class="bar-fill" style="width: 77.2%; background: var(--rust-color);"></div></div><span class="bar-val">5,886.52 ms</span></div>
+          <div class="bar-row"><span>Go</span><div class="bar-track"><div class="bar-fill" style="width: 92.6%; background: var(--go-color);"></div></div><span class="bar-val">7,056.33 ms</span></div>
+        </div>
+
+        <div class="bar-group">
+          <div class="bar-group-title">Reordered (i-k-j) — Sequential Access</div>
+          <div class="bar-row"><span>C</span><div class="bar-track"><div class="bar-fill" style="width: 4.4%; background: var(--c-color);"></div></div><span class="bar-val">335.80 ms</span></div>
+          <div class="bar-row"><span>Rust</span><div class="bar-track"><div class="bar-fill" style="width: 7.6%; background: var(--rust-color);"></div></div><span class="bar-val">582.17 ms</span></div>
+          <div class="bar-row"><span>Go</span><div class="bar-track"><div class="bar-fill" style="width: 11.2%; background: var(--go-color);"></div></div><span class="bar-val">852.31 ms</span></div>
+        </div>
+
+        <div class="bar-group">
+          <div class="bar-group-title">Tiled (Block = 64) — L1/L2 Cache Reuse</div>
+          <div class="bar-row"><span>C</span><div class="bar-track"><div class="bar-fill" style="width: 1.6%; background: var(--c-color);"></div></div><span class="bar-val">124.68 ms</span></div>
+          <div class="bar-row"><span>Rust</span><div class="bar-track"><div class="bar-fill" style="width: 4.0%; background: var(--rust-color);"></div></div><span class="bar-val">301.19 ms</span></div>
+          <div class="bar-row"><span>Go</span><div class="bar-track"><div class="bar-fill" style="width: 10.3%; background: var(--go-color);"></div></div><span class="bar-val">786.35 ms</span></div>
+        </div>
+      </div>
+
+      <h3>Throughput in GFLOPS (Higher is Better)</h3>
+      <div class="chart-wrap">
+        <div class="bar-group">
+          <div class="bar-group-title">Tiled (Block = 64)</div>
+          <div class="bar-row"><span>C</span><div class="bar-track"><div class="bar-fill" style="width: 100%; background: var(--c-color);"></div></div><span class="bar-val">17.22 GFLOPS</span></div>
+          <div class="bar-row"><span>Rust</span><div class="bar-track"><div class="bar-fill" style="width: 41.4%; background: var(--rust-color);"></div></div><span class="bar-val">7.13 GFLOPS</span></div>
+          <div class="bar-row"><span>Go</span><div class="bar-track"><div class="bar-fill" style="width: 15.9%; background: var(--go-color);"></div></div><span class="bar-val">2.73 GFLOPS</span></div>
+        </div>
+        <div class="bar-group">
+          <div class="bar-group-title">Reordered (i-k-j)</div>
+          <div class="bar-row"><span>C</span><div class="bar-track"><div class="bar-fill" style="width: 37.2%; background: var(--c-color);"></div></div><span class="bar-val">6.40 GFLOPS</span></div>
+          <div class="bar-row"><span>Rust</span><div class="bar-track"><div class="bar-fill" style="width: 21.4%; background: var(--rust-color);"></div></div><span class="bar-val">3.69 GFLOPS</span></div>
+          <div class="bar-row"><span>Go</span><div class="bar-track"><div class="bar-fill" style="width: 14.6%; background: var(--go-color);"></div></div><span class="bar-val">2.52 GFLOPS</span></div>
+        </div>
+        <div class="bar-group">
+          <div class="bar-group-title">Naive (i-j-k)</div>
+          <div class="bar-row"><span>C</span><div class="bar-track"><div class="bar-fill" style="width: 1.6%; background: var(--c-color);"></div></div><span class="bar-val">0.28 GFLOPS</span></div>
+          <div class="bar-row"><span>Rust</span><div class="bar-track"><div class="bar-fill" style="width: 2.1%; background: var(--rust-color);"></div></div><span class="bar-val">0.36 GFLOPS</span></div>
+          <div class="bar-row"><span>Go</span><div class="bar-track"><div class="bar-fill" style="width: 1.7%; background: var(--go-color);"></div></div><span class="bar-val">0.30 GFLOPS</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. ANALYSIS -->
+    <section id="analysis">
+      <h2>7. Deep Analysis of Results</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h4>1. Memory Bandwidth &gt; Language Choice</h4>
+          <p>In <code>naive</code> mode, C (<code>7.62s</code>), Go (<code>7.06s</code>), and Rust (<code>5.89s</code>) all perform poorly. When the CPU spends most of its time stalled waiting on DRAM reads caused by strided column access, faster instructions barely help. Simply reordering loops from <code>i-j-k</code> to <code>i-k-j</code> gave <strong>8× to 23×</strong> speedup with zero extra code complexity.</p>
+        </div>
+        <div class="card">
+          <h4>2. The Apples-to-Apples Compiler Flag Trap</h4>
+          <p>Why was C <code>2.4×</code> faster than Rust in <code>tiled</code> mode (<code>125 ms</code> vs <code>301 ms</code>)? C was compiled with <strong><code>-march=native</code></strong> (enabling AVX2 + FMA instructions specific to this CPU), while Rust used the default generic <code>x86-64</code> target (SSE2 only). Always verify target CPU flags before concluding one language is faster than another.</p>
+        </div>
+        <div class="card">
+          <h4>3. Why Go Topped Out Around 2.73 GFLOPS</h4>
+          <p>Go prioritizes fast compile times and simplicity over aggressive LLVM-style loop optimizations. It performs limited auto-vectorization for floating-point loops and retains some slice bounds checks inside the tiled inner loop. Note that Go's GC was <em>not</em> the culprit here — all three slices were allocated once outside the timed loop.</p>
+        </div>
+        <div class="card">
+          <h4>4. Real-World Environment Lessons</h4>
+          <ul>
+            <li>On Windows, Rust defaults to <code>msvc</code> (expects Visual Studio's <code>link.exe</code>), colliding with Git's <code>link.exe</code>. Switching to <code>stable-x86_64-pc-windows-gnu</code> reused the WinLibs GCC linker cleanly.</li>
+            <li>Sandboxed environments may restrict <code>GOCACHE</code> under <code>AppData\Local</code>; redirecting <code>GOCACHE</code> to a workspace-local path resolved it cleanly.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8. UNIQUE FEATURES -->
+    <section id="unique-features">
+      <h2>8. 3 Unique Features &amp; Symbolic Animals</h2>
+      <p>Each language in this profiling lab makes distinct design trade-offs around control, simplicity, and safety — paired with a symbolic animal reflecting those traits.</p>
+      <div class="grid-3">
+        <div class="card">
+          <div style="text-align: center; margin-bottom: 12px;">
+            <img src="assets/animal_c_falcon.jpg" alt="Peregrine Falcon representing C" style="width: 100%; max-width: 190px; aspect-ratio: 1; object-fit: cover; border-radius: 12px; border: 1px solid var(--border); background: #f1f5f9;">
+          </div>
+          <h4 style="color: var(--c-color);">C — Maximum Control</h4>
+          <p style="font-size: 0.88rem; margin-bottom: 8px;"><strong>Symbolic Animal: Peregrine Falcon</strong><br><span style="color: var(--text-muted);">Zero excess weight, razor-sharp direct control, bare-metal speed, and thrives everywhere — matching C's minimal runtime, pointer control, and universal ABI.</span></p>
+          <ol style="margin-left: 18px;">
+            <li><strong>Direct Memory &amp; Pointer Arithmetic:</strong> Raw pointers, manual <code>malloc</code>/<code>free</code>, and direct control over exact memory layout with zero hidden runtime overhead.</li>
+            <li><strong>Preprocessor &amp; Minimal Runtime:</strong> Text-level macros (<code>#define</code>, <code>#ifdef</code>) and virtually no runtime — you can compile straight to bare metal, kernels, or embedded chips.</li>
+            <li><strong>Universal ABI (Lingua Franca):</strong> Nearly every other language (Python, Rust, Go, Java, Node.js) calls into C libraries natively via the C Application Binary Interface.</li>
+          </ol>
+        </div>
+        <div class="card">
+          <div style="text-align: center; margin-bottom: 12px;">
+            <img src="assets/animal_go_bee.jpg" alt="Honeybee representing Go" style="width: 100%; max-width: 190px; aspect-ratio: 1; object-fit: cover; border-radius: 12px; border: 1px solid var(--border); background: #f1f5f9;">
+          </div>
+          <h4 style="color: var(--go-color);">Go — Simplicity &amp; Concurrency</h4>
+          <p style="font-size: 0.88rem; margin-bottom: 8px;"><strong>Symbolic Animal: Honeybee</strong><br><span style="color: var(--text-muted);">Lightweight workers coordinating effortlessly inside a hive via clear signals, building fast with built-in tools — mirroring goroutines, channels, and Go's pragmatic simplicity.</span></p>
+          <ol style="margin-left: 18px;">
+            <li><strong>Goroutines &amp; Channels:</strong> Lightweight, runtime-scheduled green threads (thousands/millions in a few MB of RAM) communicating safely via built-in channels (<code>chan</code>) and <code>select</code>.</li>
+            <li><strong>Built-In Tooling &amp; Fast Compiles:</strong> Single toolchain with built-in formatter (<code>gofmt</code>), test runner, race detector, and profiler (<code>pprof</code>), compiling large services in seconds.</li>
+            <li><strong>Implicit Interfaces &amp; <code>defer</code>:</strong> A type satisfies an interface automatically by implementing its methods (no <code>implements</code> keyword), and <code>defer</code> cleanly schedules cleanup at function exit.</li>
+          </ol>
+        </div>
+        <div class="card">
+          <div style="text-align: center; margin-bottom: 12px;">
+            <img src="assets/animal_rust_crab.jpg" alt="Armored Crab representing Rust" style="width: 100%; max-width: 190px; aspect-ratio: 1; object-fit: cover; border-radius: 12px; border: 1px solid var(--border); background: #f1f5f9;">
+          </div>
+          <h4 style="color: var(--rust-color);">Rust — Safe Zero-Cost Speed</h4>
+          <p style="font-size: 0.88rem; margin-bottom: 8px;"><strong>Symbolic Animal: Armored Crab</strong><br><span style="color: var(--text-muted);">Hard protective exoskeleton built right into its body (compile-time borrow checker), agile and precise without heavy baggage — zero-cost safety and a nod to Rust's mascot, Ferris.</span></p>
+          <ol style="margin-left: 18px;">
+            <li><strong>Ownership &amp; Borrow Checker:</strong> Guarantees memory safety and prevents data races <em>at compile time</em> — no garbage collector and no manual <code>free()</code> bugs.</li>
+            <li><strong>Zero-Cost Abstractions:</strong> High-level features like iterators, closures, generics, and traits compile down to machine code just as fast as hand-written C loops.</li>
+            <li><strong>Algebraic Enums &amp; Exhaustive Matching:</strong> <code>enum</code> variants can hold typed data (<code>Result&lt;T, E&gt;</code>, <code>Option&lt;T&gt;</code>), and <code>match</code> forces you to handle every case at compile time — eliminating null-pointer bugs.</li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- 9. EXTENSIONS -->
+    <section id="extensions">
+      <h2>9. Scope for Extension</h2>
+      <ol>
+        <li><strong>Apples-to-Apples Rust Build:</strong> Re-compile Rust with <code>RUSTFLAGS="-C target-cpu=native"</code> and compare against C's <code>124.68 ms</code>. Also test replacing indexed loops (<code>ci[j] += aik * bk[j]</code>) with iterators (<code>.iter_mut().zip(bk)</code>) to eliminate bounds checks completely.</li>
+        <li><strong>Interactive Flame Graphs:</strong>
+          <ul>
+            <li>Go: run <code>matmul_go.exe -mode naive -cpuprofile go_naive.prof</code> → <code>go tool pprof -http=:8080 go_naive.prof</code>.</li>
+            <li>C &amp; Rust: install <code>samply</code> (<code>cargo install samply</code>) and inspect interactive flame graphs in Firefox Profiler.</li>
+          </ul>
+        </li>
+        <li><strong>Block-Size Sweep:</strong> Test <code>block ∈ {16, 32, 64, 128, 256}</code> at <code>N=2048</code> to experimentally map your CPU's L1/L2/L3 cache cliff.</li>
+        <li><strong>Assembly Inspection (SIMD Verification):</strong> Inspect generated assembly (<code>gcc -O3 -march=native -S</code>, <code>cargo rustc --release -- --emit=asm</code>, <code>go build -gcflags="-S"</code>) to confirm <code>vfmadd</code> / <code>vmulpd</code> AVX2 instructions.</li>
+        <li><strong>Multithreading &amp; Parallelism:</strong> Parallelize the outer <code>ii</code> loop using <strong>OpenMP / pthreads</strong> (C), <strong>goroutines + WaitGroup</strong> (Go), and <strong>Rayon</strong> (Rust). Measure core scaling and watch for false sharing.</li>
+        <li><strong>Algorithmic &amp; Kernel Upgrades:</strong> Compare hand-written tiling against <strong>OpenBLAS / Intel MKL</strong> (which achieve 100+ GFLOPS via micro-kernels, packing, and explicit AVX-512/AVX2 intrinsics), <strong>Strassen's algorithm</strong> (<code>O(N^2.807)</code>), or GPU execution (CUDA / WebGPU / Vulkan).</li>
+        <li><strong>Statistical Benchmarking:</strong> Add warmup iterations, multiple trials, and report median + p95 + variance to eliminate OS scheduling noise and CPU thermal throttling.</li>
+      </ol>
+    </section>
+
+    <!-- 10. INTERVIEW Q&A -->
+    <section id="interview">
+      <h2>10. Interview Questions &amp; Answers (22)</h2>
+      <p>Click any question to reveal a concise, interview-ready answer. Use the search box to filter by keyword (e.g., <code>cache</code>, <code>SIMD</code>, <code>Go</code>, <code>Rust</code>, <code>bounds</code>).</p>
+      <div class="qa-controls">
+        <input type="text" id="qaSearch" placeholder="Filter questions (e.g. cache, SIMD, Go, Rust, pprof)...">
+        <button class="btn" id="expandAll" type="button">Expand All</button>
+        <button class="btn" id="collapseAll" type="button">Collapse All</button>
+      </div>
+
+      <div class="qa-cat">A. Profiling &amp; Benchmarking Fundamentals</div>
+
+      <details class="qa">
+        <summary>1. What is the difference between benchmarking and profiling?</summary>
+        <div class="ans">Think of a car race. <strong>Benchmarking</strong> is the stopwatch at the finish line — it tells you <em>how fast</em> the program was overall (e.g., 124.68 ms). <strong>Profiling</strong> is looking under the hood while the car runs — it tells you <em>which part</em> slowed it down (e.g., spending 95% of the time waiting for memory).</div>
+      </details>
+
+      <details class="qa">
+        <summary>2. Why did you compute and print a checksum in every benchmark run?</summary>
+        <div class="ans">A <strong>checksum</strong> is just adding up every number in the final answer matrix to get one summary number. We do it for two reasons: (1) <strong>Prove correctness</strong> — if C, Go, and Rust all print <code>26309282503.52</code>, they did the exact same math. (2) <strong>Stop the compiler from skipping work</strong> (called <em>dead-code elimination</em>): smart compilers will notice if you never use an answer and delete the whole calculation to save time, making it look like the code ran in 0 ms.</div>
+      </details>
+
+      <details class="qa">
+        <summary>3. Why do you exclude allocation and initialization from the timed section?</summary>
+        <div class="ans"><strong>Allocation</strong> means asking the operating system for memory, and <strong>initialization</strong> means filling the matrices with starting numbers. We start the timer <em>after</em> that finishes so we measure only the math itself — not how long Windows took to hand us fresh RAM.</div>
+      </details>
+
+      <details class="qa">
+        <summary>4. What is a monotonic clock, and why use it instead of wall-clock time?</summary>
+        <div class="ans">A <strong>wall clock</strong> is like the clock on your phone — it can jump backward or forward when it updates from the internet or daylight saving time. A <strong>monotonic clock</strong> is like a pure stopwatch that <em>only ever ticks forward</em> at a steady speed, so your elapsed-time measurement can never be wrong or negative.</div>
+      </details>
+
+      <details class="qa">
+        <summary>5. What is a flame graph, and how do you read one?</summary>
+        <div class="ans">A <strong>flame graph</strong> is a colorful stacked bar chart built by periodically pausing your program ("sampling") to see what function it's running. The <strong>width</strong> of a bar shows how much total time was spent there (wider = slower). The <strong>height</strong> shows which function called which. You look for the <strong>widest flat tops</strong> — those are the exact functions burning your CPU time.</div>
+      </details>
+
+      <div class="qa-cat">B. CPU Architecture, Caches &amp; Algorithms</div>
+
+      <details class="qa">
+        <summary>6. Why is naive i-j-k matrix multiplication so slow even though it performs the exact same FLOPs as i-k-j?</summary>
+        <div class="ans"><strong>FLOPs</strong> just means floating-point math operations (multiply/add). Both versions do the exact same number of math steps, but they read memory differently. Imagine reading a book by jumping to page 1 line 1, then page 2 line 1, then page 3 line 1 — that's what <code>naive</code> does to matrix <code>B</code> (jumping 8,192 bytes each step). The CPU's tiny super-fast memory (the <strong>cache</strong>) can't keep up, so it constantly stalls waiting for slower main RAM (a <strong>cache miss</strong>). <code>i-k-j</code> reads left-to-right on one page at a time, which is vastly faster.</div>
+      </details>
+
+      <details class="qa">
+        <summary>7. Explain spatial locality vs. temporal locality using this project.</summary>
+        <div class="ans">These are two simple habits that keep the CPU's fast cache happy:
+          <ul>
+            <li><strong>Spatial locality ("read neighbors together"):</strong> When the CPU grabs 1 number from RAM, it grabs a small strip of 8 neighboring numbers (a 64-byte <strong>cache line</strong>) for free. Reading row-by-row (<code>i-k-j</code>) actually uses all 8 numbers.</li>
+            <li><strong>Temporal locality ("reuse what you just grabbed"):</strong> If you keep using the same small chunk of data repeatedly before moving on, it stays inside the fast cache. That's what <code>tiled</code> mode does with each <code>64 × 64</code> mini-square.</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>8. Why did you choose a flat 1D array instead of a 2D array (double** / Vec&lt;Vec&lt;f64&gt;&gt;)?</summary>
+        <div class="ans">A <strong>flat 1D array</strong> puts the entire matrix in one long, unbroken row of memory (you find row <code>i</code>, column <code>j</code> with <code>i*N + j</code>). A <strong>2D nested array</strong> puts each row in a different random spot in memory with a list of addresses ("pointers") pointing to them — forcing the CPU to chase addresses all over RAM instead of smoothly reading straight ahead.</div>
+      </details>
+
+      <details class="qa">
+        <summary>9. How do you pick the optimal block size for tiled matrix multiplication?</summary>
+        <div class="ans">You want the small mini-squares (tiles) of A, B, and C you're currently working on to fit inside the CPU's fast local memory (<strong>L1 or L2 cache</strong>). One <code>64 × 64</code> tile of 8-byte numbers is <strong>32 KiB</strong>, so 3 active tiles take ~96 KiB — a great fit for most L2 caches. If tiles are too tiny, you waste time managing extra loops; if too huge, they spill out of cache. In practice, you test <code>16, 32, 64, 128, 256</code> and keep the fastest.</div>
+      </details>
+
+      <details class="qa">
+        <summary>10. What is the time and space complexity of all three modes?</summary>
+        <div class="ans"><strong>Time complexity</strong> describes how work grows as the input grows: all three do <code>2N³</code> math steps, written as <strong>O(N³)</strong> (if you double <code>N</code>, work grows 8×). <strong>Space complexity</strong> is memory used: <strong>O(N²)</strong> (24 MiB total for three 1024×1024 matrices). The big takeaway: Big-O ignores hardware reality — all three have the same Big-O, yet <code>tiled</code> ran <strong>61× faster</strong> than <code>naive</code> in C!</div>
+      </details>
+
+      <details class="qa">
+        <summary>11. What is SIMD auto-vectorization and why does i-k-j unlock it?</summary>
+        <div class="ans"><strong>SIMD</strong> (Single Instruction, Multiple Data) lets a CPU do math on <em>multiple numbers at the same time</em> — like a cashier scanning 4 identical items with one beep instead of 4 separate beeps. <strong>Auto-vectorization</strong> means the compiler sets that up for you automatically. It works well in <code>i-k-j</code> because the inner loop walks straight through side-by-side numbers with no complicated jumps or dependencies.</div>
+      </details>
+
+      <div class="qa-cat">C. C vs. Go vs. Rust Comparisons</div>
+
+      <details class="qa">
+        <summary>12. Why was C 2.4× faster than Rust in tiled mode when both compile to native code via optimizing backends?</summary>
+        <div class="ans">It was mostly a <strong>build-flag mismatch</strong>, not a language weakness. We told C <code>-march=native</code> (meaning: "use the newest, fastest turbo instructions built into <em>my exact CPU</em>"). We left Rust on its safe default setting, which only uses older basic instructions so the program can run on almost any PC. Also, Rust checks that array indices stay inside the array unless it can prove they're safe (<strong>bounds checking</strong>). Enabling <code>target-cpu=native</code> in Rust levels the playing field.</div>
+      </details>
+
+      <details class="qa">
+        <summary>13. Why was Go ~6.3× slower than C in tiled mode? Was it the garbage collector?</summary>
+        <div class="ans">No — Go's <strong>garbage collector</strong> (automatic memory cleaner) wasn't running because we created all 3 matrices once <em>before</em> the timer started and never created new memory inside the loop. Go was slower because the Go compiler is designed to compile code <em>very quickly</em> and stay simple, so it doesn't spend extra time packing loops into SIMD vector instructions or removing every array-bounds check the way GCC does.</div>
+      </details>
+
+      <details class="qa">
+        <summary>14. Why were all three languages nearly identical (~6–7.6s) in naive mode?</summary>
+        <div class="ans">In <code>naive</code> mode, the program is <strong>memory-bound</strong> — meaning the bottleneck is how fast data arrives from RAM, not how fast the CPU does math. Imagine three world-class chefs waiting on the same slow delivery truck: no matter how fast each chef chops, they all finish at the same time.</div>
+      </details>
+
+      <details class="qa">
+        <summary>15. How do Rust's safety guarantees affect performance compared to C?</summary>
+        <div class="ans">Rust prevents common memory bugs (like using deleted memory or crashing two threads into the same variable) <strong>while compiling</strong>, so there is no slow background garbage collector. The one small runtime safety check left is <strong>bounds checking</strong> (making sure index <code>j</code> isn't past the end of the array). Writing clean Rust loops with <strong>iterators</strong> (like <code>.iter_mut().zip(bk)</code>) lets the compiler prove the loop can't go out of bounds and safely skip those checks.</div>
+      </details>
+
+      <details class="qa">
+        <summary>16. Why did Rust's checksum match C and Go identically? Could floating-point order ever cause differences?</summary>
+        <div class="ans">Yes, it could! Computers store decimal numbers (<strong>floating-point</strong>, IEEE 754) with tiny rounding limits. Normally <code>(a + b) + c</code> equals <code>a + (b + c)</code>, but with rounding, adding in a different order can change the very last tiny digits (like <code>0.0000000001</code>). Our checksum matched to two decimal places because our test numbers were clean simple tenths (like <code>0.1</code>, <code>0.2</code>, …, <code>9.9</code>).</div>
+      </details>
+
+      <div class="qa-cat">D. Tooling, Compilers &amp; Debugging</div>
+
+      <details class="qa">
+        <summary>17. How do you profile this program in Go, C, and Rust?</summary>
+        <div class="ans">Each language has great tools to record where time goes:
+          <ul>
+            <li><strong>Go:</strong> Built right in! Pass <code>-cpuprofile</code> when running, then open an interactive chart with <code>go tool pprof -http=:8080</code>.</li>
+            <li><strong>C &amp; Rust:</strong> Use a <strong>sampling profiler</strong> like <code>samply</code> (works on Windows and opens a visual flame graph in your browser) or <code>perf</code> on Linux.</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>18. Why did you set <code>debug = true</code> inside Rust's <code>[profile.release]</code>?</summary>
+        <div class="ans">Normally, fast "release" builds throw away human-readable function names (called <strong>debug symbols</strong>) to make the file smaller. Without them, a profiler can only show cryptic hex numbers like <code>0x7ff612a4</code> instead of <code>matmul_tiled</code>. Setting <code>debug = true</code> keeps the names <em>while keeping full speed</em> (<code>opt-level = 3</code>).</div>
+      </details>
+
+      <details class="qa">
+        <summary>19. What caused the Rust linker error on Windows and how did you fix it?</summary>
+        <div class="ans">A <strong>linker</strong> is the final step that glues your compiled code and system libraries together into an <code>.exe</code> file. On Windows, Rust expects Visual Studio's linker (<code>link.exe</code>). Because we didn't have Visual Studio installed, it accidentally grabbed an unrelated Git tool that happened to share the same name (<code>link.exe</code>) and crashed. Switching Rust to its <code>gnu</code> version let it reuse the WinLibs GCC linker we already installed.</div>
+      </details>
+
+      <details class="qa">
+        <summary>20. What does <code>-march=native</code> do in GCC/Clang (and <code>-C target-cpu=native</code> in Rust)?</summary>
+        <div class="ans">It tells the compiler: <em>"Inspect the exact CPU inside this computer and unlock all of its newest shortcut instructions (like AVX2)."</em> The upside is faster code. The catch (<strong>portability</strong>): if you copy that <code>.exe</code> to an older computer that doesn't have those newer CPU features, it can crash immediately.</div>
+      </details>
+
+      <div class="qa-cat">E. System Design &amp; Production Extensions</div>
+
+      <details class="qa">
+        <summary>21. How would you make this run 10×–50× faster than C tiled (124.68 ms)?</summary>
+        <div class="ans">Professional math libraries (like OpenBLAS or Intel MKL) stack three more tricks on top of tiling:
+          <ol>
+            <li><strong>Multithreading:</strong> Split the matrix across <em>all</em> your CPU cores instead of just 1 core.</li>
+            <li><strong>Matrix packing:</strong> Copy each tile into a neat, unbroken mini-strip right before multiplying so the CPU never trips over messy memory addresses.</li>
+            <li><strong>Hand-tuned SIMD kernels:</strong> Write tiny inner loops that keep active numbers pinned directly inside the CPU's fastest internal slots (<strong>registers</strong>).</li>
+          </ol>
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>22. When profiling a production service, what pitfalls should you watch out for?</summary>
+        <div class="ans">Watch out for four common traps:
+          <ul>
+            <li><strong>Unrealistic warm/cold tests:</strong> Your first run might be slower while memory/cache warms up, or later runs might slow down if your laptop gets hot and lowers CPU speed (<strong>thermal throttling</strong>).</li>
+            <li><strong>Unfair settings:</strong> Accidentally comparing a debug build to a release build, or native CPU flags to generic ones.</li>
+            <li><strong>The profiler slowing down the app:</strong> Heavy step-by-step tracking adds overhead; prefer lightweight "sampling" profilers that only peek occasionally.</li>
+            <li><strong>Optimizing the wrong thing (Amdahl's Law):</strong> Making a tiny 1% part of your app 100× faster barely changes the total runtime — always fix the <em>biggest</em> bottleneck first.</li>
+          </ul>
+        </div>
+      </details>
+    </section>
+
+    <footer>
+      Profiling Lab · Dense Matrix Multiplication (C vs. Go vs. Rust) · Offline self-contained report
+    </footer>
+  </main>
+</div>
+
+<script>
+  const themeBtn = document.getElementById('themeToggle');
+  themeBtn.addEventListener('click', () => {
+    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+  });
+
+  const qaItems = Array.from(document.querySelectorAll('details.qa'));
+  document.getElementById('expandAll').addEventListener('click', () => {
+    qaItems.forEach(d => { if (!d.classList.contains('hidden')) d.open = true; });
+  });
+  document.getElementById('collapseAll').addEventListener('click', () => {
+    qaItems.forEach(d => { d.open = false; });
+  });
+
+  document.getElementById('qaSearch').addEventListener('input', (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    qaItems.forEach(d => {
+      const match = !q || d.textContent.toLowerCase().includes(q);
+      d.classList.toggle('hidden', !match);
+      if (q && match) d.open = true;
+    });
+  });
+</script>
+</body>
+</html>
