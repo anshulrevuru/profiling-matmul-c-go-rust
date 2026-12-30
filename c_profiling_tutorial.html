@@ -395,7 +395,9 @@
     </div>
     <div class="top-actions">
       <button class="btn toggle-on" id="btnHeatmap" type="button">Heatmap: ON</button>
+      <button class="btn toggle-on" id="btnHwHighlights" type="button" title="Hide highlights for self-assessment (M)">HW Highlights: ON</button>
       <button class="btn" id="btnOptimize" type="button">Show Optimized Code</button>
+      <button class="btn" id="btnFullscreen" type="button" title="Toggle fullscreen (F)">⛶ Fullscreen</button>
       <button class="btn" id="btnTheme" type="button">Dark / Light</button>
     </div>
   </header>
@@ -1041,7 +1043,7 @@ const SCENARIOS = {
   }
 };
 
-let state = { scn: "cpu", opt: false, heatmap: true, stepIdx: 0, timer: null };
+let state = { scn: "cpu", opt: false, heatmap: true, hwHighlights: true, stepIdx: 0, timer: null };
 
 function fmtTime(ns) {
   if (ns < 1000) return `${ns.toFixed(0)} ns`;
@@ -1116,14 +1118,25 @@ function render() {
 
   // Meters
   const [mc, mm, md, mi] = step.meters;
-  document.getElementById("mCpuTxt").textContent = mc + "%";
-  document.getElementById("mCpuBar").style.width = mc + "%";
-  document.getElementById("mMemTxt").textContent = mm + "%";
-  document.getElementById("mMemBar").style.width = mm + "%";
-  document.getElementById("mDiskTxt").textContent = md + "%";
-  document.getElementById("mDiskBar").style.width = md + "%";
-  document.getElementById("mIoTxt").textContent = mi + "%";
-  document.getElementById("mIoBar").style.width = mi + "%";
+  if (state.hwHighlights) {
+    document.getElementById("mCpuTxt").textContent = mc + "%";
+    document.getElementById("mCpuBar").style.width = mc + "%";
+    document.getElementById("mMemTxt").textContent = mm + "%";
+    document.getElementById("mMemBar").style.width = mm + "%";
+    document.getElementById("mDiskTxt").textContent = md + "%";
+    document.getElementById("mDiskBar").style.width = md + "%";
+    document.getElementById("mIoTxt").textContent = mi + "%";
+    document.getElementById("mIoBar").style.width = mi + "%";
+  } else {
+    document.getElementById("mCpuTxt").textContent = "?";
+    document.getElementById("mCpuBar").style.width = "0%";
+    document.getElementById("mMemTxt").textContent = "?";
+    document.getElementById("mMemBar").style.width = "0%";
+    document.getElementById("mDiskTxt").textContent = "?";
+    document.getElementById("mDiskBar").style.width = "0%";
+    document.getElementById("mIoTxt").textContent = "?";
+    document.getElementById("mIoBar").style.width = "0%";
+  }
 
   // Motherboard highlights
   document.querySelectorAll(".hw-box").forEach(el => {
@@ -1132,11 +1145,16 @@ function render() {
   document.querySelectorAll(".bus").forEach(el => {
     el.classList.remove("active-cpu","active-mem","active-disk","active-io");
   });
-  const actCls = "active-" + step.kind;
-  step.hw.forEach(id => { const el = document.getElementById(id); if (el) el.classList.add(actCls); });
-  step.bus.forEach(id => { const el = document.getElementById(id); if (el) el.classList.add(actCls); });
-
-  renderScale(step.scale);
+  if (state.hwHighlights) {
+    const actCls = "active-" + step.kind;
+    step.hw.forEach(id => { const el = document.getElementById(id); if (el) el.classList.add(actCls); });
+    step.bus.forEach(id => { const el = document.getElementById(id); if (el) el.classList.add(actCls); });
+    renderScale(step.scale);
+  } else {
+    renderScale("");
+    document.getElementById("hwTooltip").innerHTML =
+      "<strong>Self-Assessment Mode:</strong> Hardware &amp; I/O highlights are hidden. Guess which components this line activates, then click <em>HW Highlights</em> (or press <strong>M</strong>) to reveal the answer!";
+  }
 
   // Buttons
   document.getElementById("btnStepOut").disabled = step.stack.length <= 1;
@@ -1144,6 +1162,9 @@ function render() {
   document.getElementById("btnOptimize").classList.toggle("toggle-on", state.opt);
   document.getElementById("btnHeatmap").textContent = `Heatmap: ${state.heatmap ? "ON" : "OFF"}`;
   document.getElementById("btnHeatmap").classList.toggle("toggle-on", state.heatmap);
+  const btnHw = document.getElementById("btnHwHighlights");
+  btnHw.textContent = state.hwHighlights ? "HW Highlights: ON" : "HW Highlights: OFF (Quiz)";
+  btnHw.classList.toggle("toggle-on", state.hwHighlights);
 }
 
 function stopPlay() {
@@ -1207,7 +1228,28 @@ document.addEventListener("keydown", (e) => {
   } else if (e.key.toLowerCase() === "h") {
     state.heatmap = !state.heatmap;
     render();
+  } else if (e.key.toLowerCase() === "m") {
+    state.hwHighlights = !state.hwHighlights;
+    render();
+  } else if (e.key.toLowerCase() === "f") {
+    toggleFullscreen();
   }
+});
+
+// Fullscreen toggle
+const btnFullscreen = document.getElementById("btnFullscreen");
+function toggleFullscreen() {
+  if (!document.fullscreenElement) {
+    document.documentElement.requestFullscreen?.().catch(() => {});
+  } else {
+    document.exitFullscreen?.().catch(() => {});
+  }
+}
+btnFullscreen.addEventListener("click", toggleFullscreen);
+document.addEventListener("fullscreenchange", () => {
+  const isFull = !!document.fullscreenElement;
+  btnFullscreen.textContent = isFull ? "✕ Exit Fullscreen" : "⛶ Fullscreen";
+  btnFullscreen.classList.toggle("toggle-on", isFull);
 });
 
 // Wire controls
@@ -1232,6 +1274,7 @@ document.getElementById("btnPlay").addEventListener("click", () => {
   state.timer = setInterval(stepIn, delay);
 });
 document.getElementById("btnHeatmap").addEventListener("click", () => { state.heatmap = !state.heatmap; render(); });
+document.getElementById("btnHwHighlights").addEventListener("click", () => { state.hwHighlights = !state.hwHighlights; render(); });
 document.getElementById("btnOptimize").addEventListener("click", () => { stopPlay(); state.opt = !state.opt; state.stepIdx = 0; render(); });
 
 // Clickable motherboard tooltips
