@@ -1,0 +1,1257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Interactive C Profiling &amp; Hardware Visualizer</title>
+<style>
+  :root {
+    --bg: #f1f5f9;
+    --surface: #ffffff;
+    --surface-2: #f8fafc;
+    --text: #0f172a;
+    --muted: #475569;
+    --border: #cbd5e1;
+    --border-soft: #e2e8f0;
+    --accent: #2563eb;
+    --accent-soft: #dbeafe;
+    --code-bg: #f8fafc;
+    --code-text: #1e293b;
+    --code-ln: #94a3b8;
+    --cpu: #2563eb;
+    --mem: #7c3aed;
+    --disk: #ea580c;
+    --io: #059669;
+    --hot-0: transparent;
+    --hot-1: rgba(59, 130, 246, 0.14);
+    --hot-2: rgba(245, 158, 11, 0.22);
+    --hot-3: rgba(239, 68, 68, 0.26);
+    --pcb-bg: #e2ece7;
+    --pcb-stroke: #64748b;
+    --chip-bg: #ffffff;
+    --chip-stroke: #475569;
+    --bus-idle: #94a3b8;
+    --shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+  }
+  [data-theme="dark"] {
+    --bg: #0b1120;
+    --surface: #111827;
+    --surface-2: #1e293b;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --border: #334155;
+    --border-soft: #1e293b;
+    --accent: #60a5fa;
+    --accent-soft: #1e3a8a;
+    --code-bg: #0f172a;
+    --code-text: #e2e8f0;
+    --code-ln: #64748b;
+    --hot-1: rgba(59, 130, 246, 0.22);
+    --hot-2: rgba(245, 158, 11, 0.28);
+    --hot-3: rgba(239, 68, 68, 0.34);
+    --pcb-bg: #0f241d;
+    --pcb-stroke: #475569;
+    --chip-bg: #1e293b;
+    --chip-stroke: #64748b;
+    --bus-idle: #334155;
+    --shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    font-size: 14.5px;
+  }
+  .topbar {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 12px 20px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    box-shadow: var(--shadow);
+  }
+  .brand { display: flex; flex-direction: column; }
+  .brand h1 { margin: 0; font-size: 1.15rem; letter-spacing: -0.02em; }
+  .brand span { font-size: 0.78rem; color: var(--muted); }
+  .top-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 12px 20px 0;
+    max-width: 1480px;
+    margin: 0 auto;
+  }
+  .tab {
+    padding: 8px 14px;
+    border-radius: 10px 10px 0 0;
+    border: 1px solid var(--border);
+    border-bottom: none;
+    background: var(--surface-2);
+    color: var(--muted);
+    font-weight: 700;
+    font-size: 0.85rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .tab.active {
+    background: var(--surface);
+    color: var(--text);
+    border-top: 3px solid var(--accent);
+    margin-bottom: -1px;
+    z-index: 2;
+  }
+  .dot { width: 9px; height: 9px; border-radius: 999px; display: inline-block; }
+  .container {
+    max-width: 1480px;
+    margin: 0 auto;
+    padding: 0 20px 32px;
+  }
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 0 12px 12px 12px;
+    box-shadow: var(--shadow);
+    padding: 16px;
+  }
+  .controls-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border-soft);
+    margin-bottom: 14px;
+  }
+  .btn-group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  button.btn {
+    padding: 7px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: 0.82rem;
+    font-weight: 650;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  button.btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+  button.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  button.btn.primary {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+  }
+  button.btn.primary:hover:not(:disabled) { filter: brightness(1.08); color: #fff; }
+  button.btn.toggle-on {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .speed-wrap { display: flex; align-items: center; gap: 6px; font-size: 0.78rem; color: var(--muted); }
+  .workspace {
+    display: grid;
+    grid-template-columns: minmax(340px, 1.05fr) minmax(360px, 1.15fr);
+    gap: 16px;
+    align-items: start;
+  }
+  .subpanel {
+    background: var(--surface-2);
+    border: 1px solid var(--border-soft);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .subhead {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border-soft);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    background: var(--surface);
+  }
+  .code-view {
+    background: var(--code-bg);
+    color: var(--code-text);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.8rem;
+    line-height: 1.55;
+    overflow-x: auto;
+    padding: 6px 0;
+    outline: none;
+  }
+  .code-view:focus {
+    box-shadow: inset 0 0 0 2px var(--accent);
+  }
+  .code-line {
+    display: grid;
+    grid-template-columns: 32px 1fr 68px 54px;
+    gap: 8px;
+    padding: 2px 10px;
+    cursor: pointer;
+    border-left: 3px solid transparent;
+    align-items: center;
+    transition: background 0.15s;
+  }
+  .code-line:hover { filter: brightness(0.96); }
+  [data-theme="dark"] .code-line:hover { filter: brightness(1.15); }
+  .code-line.current {
+    border-left-color: var(--accent);
+    outline: 1px solid var(--accent);
+    outline-offset: -1px;
+    font-weight: 600;
+  }
+  .ln { color: var(--code-ln); text-align: right; user-select: none; }
+  .src { white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+  .time-pill {
+    font-size: 0.72rem;
+    text-align: right;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .heat-bar {
+    height: 6px;
+    background: var(--border-soft);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .heat-fill { height: 100%; border-radius: 999px; }
+  .hm-0 { background: var(--hot-0); }
+  .hm-1 { background: var(--hot-1); }
+  .hm-2 { background: var(--hot-2); }
+  .hm-3 { background: var(--hot-3); }
+
+  /* Call stack & step info */
+  .stack-box {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    padding: 8px 12px;
+    border-top: 1px solid var(--border-soft);
+    font-size: 0.78rem;
+    background: var(--surface);
+  }
+  .frame {
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    font-family: ui-monospace, monospace;
+  }
+  .frame.top { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 700; }
+
+  .explain-card {
+    margin-top: 12px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .explain-title { font-weight: 800; font-size: 0.92rem; margin-bottom: 4px; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .opt-box {
+    margin-top: 8px;
+    padding: 8px 10px;
+    border-left: 3px solid var(--io);
+    background: var(--surface-2);
+    border-radius: 0 6px 6px 0;
+    font-size: 0.84rem;
+  }
+
+  /* Motherboard SVG */
+  .mb-wrap { padding: 10px; background: var(--surface-2); }
+  svg#motherboard { width: 100%; height: auto; display: block; }
+  .hw-box {
+    fill: var(--chip-bg);
+    stroke: var(--chip-stroke);
+    stroke-width: 1.5;
+    cursor: pointer;
+    transition: fill 0.2s, stroke 0.2s, filter 0.2s;
+  }
+  .hw-box.active-cpu { stroke: var(--cpu); stroke-width: 3; fill: rgba(37, 99, 235, 0.2); }
+  .hw-box.active-mem { stroke: var(--mem); stroke-width: 3; fill: rgba(124, 58, 237, 0.2); }
+  .hw-box.active-disk { stroke: var(--disk); stroke-width: 3; fill: rgba(234, 88, 12, 0.22); }
+  .hw-box.active-io { stroke: var(--io); stroke-width: 3; fill: rgba(5, 150, 105, 0.22); }
+  .hw-label {
+    fill: var(--text);
+    font-size: 11px;
+    font-weight: 700;
+    pointer-events: none;
+    text-anchor: middle;
+  }
+  .hw-sub {
+    fill: var(--muted);
+    font-size: 9px;
+    pointer-events: none;
+    text-anchor: middle;
+  }
+  .bus {
+    fill: none;
+    stroke: var(--bus-idle);
+    stroke-width: 3.5;
+    stroke-linecap: round;
+    transition: stroke 0.2s;
+  }
+  .bus.active-cpu { stroke: var(--cpu); stroke-dasharray: 8 6; animation: flow 0.7s linear infinite; }
+  .bus.active-mem { stroke: var(--mem); stroke-dasharray: 8 6; animation: flow 0.7s linear infinite; }
+  .bus.active-disk { stroke: var(--disk); stroke-dasharray: 8 6; animation: flow 0.9s linear infinite; }
+  .bus.active-io { stroke: var(--io); stroke-dasharray: 8 6; animation: flow 0.9s linear infinite; }
+  @keyframes flow { to { stroke-dashoffset: -28; } }
+
+  .hw-tooltip {
+    padding: 8px 12px;
+    border-top: 1px solid var(--border-soft);
+    font-size: 0.82rem;
+    background: var(--surface);
+    color: var(--muted);
+  }
+  .hw-tooltip strong { color: var(--text); }
+
+  /* Meters & Latency Scale */
+  .meters {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    margin-top: 14px;
+  }
+  .meter {
+    background: var(--surface-2);
+    border: 1px solid var(--border-soft);
+    border-radius: 8px;
+    padding: 8px 10px;
+  }
+  .meter-top { display: flex; justify-content: space-between; font-size: 0.76rem; font-weight: 700; margin-bottom: 5px; }
+  .mbar { height: 7px; background: var(--border-soft); border-radius: 999px; overflow: hidden; }
+  .mfill { height: 100%; border-radius: 999px; transition: width 0.25s ease; }
+
+  .scale-card {
+    margin-top: 14px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+    box-shadow: var(--shadow);
+  }
+  .scale-card h3 { margin: 0 0 8px; font-size: 0.95rem; }
+  .scale-row {
+    display: grid;
+    grid-template-columns: 155px 1fr 125px;
+    gap: 10px;
+    align-items: center;
+    margin-bottom: 6px;
+    font-size: 0.82rem;
+    padding: 3px 6px;
+    border-radius: 6px;
+    transition: background 0.2s;
+  }
+  .scale-row.lit { background: var(--accent-soft); font-weight: 700; }
+  .sbar-track { height: 10px; background: var(--surface-2); border-radius: 999px; overflow: hidden; border: 1px solid var(--border-soft); }
+  .sbar-fill { height: 100%; border-radius: 999px; }
+
+  .summary-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 10px;
+    margin-top: 12px;
+  }
+  .kpi {
+    background: var(--surface-2);
+    border: 1px solid var(--border-soft);
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  .kpi .k { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 700; }
+  .kpi .v { font-size: 1.15rem; font-weight: 800; font-variant-numeric: tabular-nums; margin-top: 2px; }
+
+  @media (max-width: 1020px) {
+    .workspace { grid-template-columns: 1fr; }
+    .meters { grid-template-columns: repeat(2, 1fr); }
+    .scale-row { grid-template-columns: 120px 1fr 90px; }
+  }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1>Interactive C Profiling &amp; Hardware Visualizer</h1>
+      <span>Step through C code like a debugger — watch motherboard components light up, inspect heatmaps, and compare real-world latency.</span>
+    </div>
+    <div class="top-actions">
+      <button class="btn toggle-on" id="btnHeatmap" type="button">Heatmap: ON</button>
+      <button class="btn" id="btnOptimize" type="button">Show Optimized Code</button>
+      <button class="btn" id="btnTheme" type="button">Dark / Light</button>
+    </div>
+  </header>
+
+  <div class="tabs" id="tabs">
+    <button class="tab active" data-scn="cpu"><span class="dot" style="background:var(--cpu)"></span>1. CPU-Bound</button>
+    <button class="tab" data-scn="mem"><span class="dot" style="background:var(--mem)"></span>2. Memory / Cache</button>
+    <button class="tab" data-scn="disk"><span class="dot" style="background:var(--disk)"></span>3. Disk I/O</button>
+    <button class="tab" data-scn="io"><span class="dot" style="background:var(--io)"></span>4. Console / Net I/O</button>
+    <button class="tab" data-scn="alloc"><span class="dot" style="background:var(--mem)"></span>5. Heap malloc Churn</button>
+    <button class="tab" data-scn="strcat"><span class="dot" style="background:var(--cpu)"></span>6. O(N²) strcat</button>
+    <button class="tab" data-scn="list"><span class="dot" style="background:var(--mem)"></span>7. List vs. Array</button>
+    <button class="tab" data-scn="false"><span class="dot" style="background:var(--disk)"></span>8. False Sharing</button>
+  </div>
+
+  <div class="container">
+    <div class="panel">
+      <div class="controls-bar">
+        <div class="btn-group">
+          <button class="btn" id="btnReset" type="button" title="Reset to line 1">⟲ Reset</button>
+          <button class="btn primary" id="btnStepIn" type="button" title="Step into functions &amp; syscalls">↘ Step In</button>
+          <button class="btn" id="btnStepOver" type="button" title="Stay at current stack depth">→ Step Over</button>
+          <button class="btn" id="btnStepOut" type="button" title="Return to caller">↗ Step Out</button>
+          <button class="btn" id="btnPlay" type="button">▶ Auto-Play</button>
+        </div>
+        <div class="speed-wrap">
+          <span>Speed</span>
+          <input type="range" id="speedRange" min="400" max="2000" step="200" value="1100">
+        </div>
+      </div>
+
+      <div class="workspace">
+        <!-- LEFT: CODE + HEATMAP -->
+        <div>
+          <div class="subpanel">
+            <div class="subhead">
+              <span id="codeTitle">scenario_cpu.c (Unoptimized)</span>
+              <span>↑/↓ Step &nbsp;|&nbsp; Line Time &nbsp;|&nbsp; Heat</span>
+            </div>
+            <div class="code-view" id="codeView"></div>
+            <div class="stack-box" id="callStack"></div>
+          </div>
+
+          <div class="explain-card" id="explainCard">
+            <div class="explain-title">
+              <span id="expTitle">Ready</span>
+              <span id="expBadge" style="font-size:0.76rem; color:var(--accent);">Step 1</span>
+            </div>
+            <div id="expBody" style="font-size:0.88rem;"></div>
+            <div class="opt-box" id="expOpt"></div>
+          </div>
+        </div>
+
+        <!-- RIGHT: MOTHERBOARD VISUALIZER -->
+        <div>
+          <div class="subpanel">
+            <div class="subhead">
+              <span>Motherboard &amp; I/O Hardware Map</span>
+              <span style="font-size:0.72rem; text-transform:none; font-weight:500;">Click any component to learn</span>
+            </div>
+            <div class="mb-wrap">
+              <svg id="motherboard" viewBox="0 0 640 400" aria-label="Interactive Motherboard Diagram">
+                <!-- PCB Background -->
+                <rect x="8" y="8" width="624" height="384" rx="14" fill="var(--pcb-bg)" stroke="var(--pcb-stroke)" stroke-width="2"/>
+                <text x="26" y="30" fill="var(--muted)" font-size="10" font-weight="700" letter-spacing="1">MOTHERBOARD (SIMULATED HARDWARE VIEW)</text>
+
+                <!-- Buses (drawn under chips) -->
+                <!-- CPU <-> RAM -->
+                <path id="bus-mem" class="bus" d="M 305 140 L 395 140"/>
+                <!-- CPU <-> Chipset -->
+                <path id="bus-chip" class="bus" d="M 165 230 L 165 270 L 290 270"/>
+                <!-- Chipset <-> Disk -->
+                <path id="bus-disk" class="bus" d="M 340 295 L 340 340 L 195 340"/>
+                <!-- Chipset <-> NIC/Console I/O -->
+                <path id="bus-io" class="bus" d="M 410 295 L 410 340 L 455 340"/>
+                <!-- Inside CPU internal links -->
+                <path id="bus-cpu-int" class="bus" d="M 110 112 L 155 112 M 215 112 L 235 112 M 165 135 L 165 155"/>
+
+                <!-- CPU Socket -->
+                <rect id="hw-cpu" class="hw-box" x="28" y="50" width="278" height="182" rx="10" data-info="CPU Package|The brain of the computer. Executes C instructions at ~3–5 GHz (one clock cycle ≈ 0.3 ns). Contains cores, registers, and ultra-fast caches."/>
+                <text x="167" y="69" class="hw-label" font-size="11">CPU SOCKET (x86-64 Core)</text>
+
+                <!-- Registers -->
+                <rect id="hw-reg" class="hw-box" x="42" y="84" width="70" height="50" rx="6" data-info="CPU Registers (~0.3 ns)|Tiny storage slots directly inside the CPU core holding active variables (like loop counters and accumulators). Fastest memory on earth."/>
+                <text x="77" y="106" class="hw-label">Registers</text>
+                <text x="77" y="120" class="hw-sub">~0.3 ns</text>
+
+                <!-- ALU / SIMD -->
+                <rect id="hw-alu" class="hw-box" x="122" y="84" width="84" height="50" rx="6" data-info="ALU &amp; SIMD (~0.3–1 ns)|Arithmetic Logic Unit does +, -, ×, ÷. With SIMD (like AVX2), it crunches 4–8 numbers in a single clock cycle."/>
+                <text x="164" y="106" class="hw-label">ALU / SIMD</text>
+                <text x="164" y="120" class="hw-sub">~0.5 ns</text>
+
+                <!-- Control Unit / Branch Predictor -->
+                <rect id="hw-cu" class="hw-box" x="216" y="84" width="78" height="50" rx="6" data-info="Control Unit &amp; Branch Predictor|Decodes instructions and guesses which way an if() statement will go. A wrong guess flushes the pipeline (~5–15 ns penalty)."/>
+                <text x="255" y="106" class="hw-label">Branch / CU</text>
+                <text x="255" y="120" class="hw-sub">~5 ns miss</text>
+
+                <!-- L1 Cache -->
+                <rect id="hw-l1" class="hw-box" x="42" y="152" width="78" height="62" rx="6" data-info="L1 Cache (~1 ns)|Tiny ultra-fast memory (~32–64 KiB per core). Holds data/instructions you just used. Reading from L1 is ~100× faster than RAM."/>
+                <text x="81" y="179" class="hw-label">L1 Cache</text>
+                <text x="81" y="194" class="hw-sub">~1 ns · 64 KiB</text>
+
+                <!-- L2 Cache -->
+                <rect id="hw-l2" class="hw-box" x="128" y="152" width="78" height="62" rx="6" data-info="L2 Cache (~4 ns)|Larger local cache (~256 KiB–1 MiB). Good target for tiled/blocked loops so active sub-matrices stay near the core."/>
+                <text x="167" y="179" class="hw-label">L2 Cache</text>
+                <text x="167" y="194" class="hw-sub">~4 ns · 1 MiB</text>
+
+                <!-- L3 Cache -->
+                <rect id="hw-l3" class="hw-box" x="214" y="152" width="80" height="62" rx="6" data-info="L3 Cache (~12 ns)|Shared cache across all CPU cores (8–64 MiB). Last fast stop before going all the way out to main RAM."/>
+                <text x="254" y="179" class="hw-label">L3 Cache</text>
+                <text x="254" y="194" class="hw-sub">~12 ns · Shared</text>
+
+                <!-- RAM (DDR) -->
+                <rect id="hw-ram" class="hw-box" x="394" y="54" width="214" height="156" rx="10" data-info="Main Memory / RAM (~100 ns)|Gigabytes of DDR4/DDR5 memory. Holds your program, arrays, and OS page cache. ~100× slower than L1 cache, but ~1,000× faster than an SSD."/>
+                <text x="501" y="76" class="hw-label">MAIN RAM (DDR4 / DDR5)</text>
+                <text x="501" y="92" class="hw-sub">~100 ns per cache-line miss</text>
+                <rect x="412" y="106" width="178" height="22" rx="4" fill="var(--surface)" stroke="var(--border)"/>
+                <text x="501" y="121" class="hw-sub">Heap / Arrays / Stack</text>
+                <rect x="412" y="136" width="178" height="22" rx="4" fill="var(--surface)" stroke="var(--border)"/>
+                <text x="501" y="151" class="hw-sub">OS Page Cache (buffered files)</text>
+                <rect x="412" y="166" width="178" height="22" rx="4" fill="var(--surface)" stroke="var(--border)"/>
+                <text x="501" y="181" class="hw-sub">Kernel Socket / TTY Buffers</text>
+
+                <!-- Bus label -->
+                <text x="350" y="132" class="hw-sub">Memory Bus</text>
+
+                <!-- Chipset / PCIe / Syscall Bridge -->
+                <rect id="hw-chipset" class="hw-box" x="288" y="242" width="178" height="58" rx="8" data-info="Chipset / PCIe &amp; Kernel Bridge|Connects the CPU to slower external devices (NVMe SSD, HDD, NIC, Terminal). Crossing from user code into the OS kernel (syscall) takes ~100–500 ns."/>
+                <text x="377" y="268" class="hw-label">Chipset / PCIe / OS Syscall</text>
+                <text x="377" y="283" class="hw-sub">~0.5 µs kernel transition</text>
+
+                <!-- NVMe SSD / Disk -->
+                <rect id="hw-disk" class="hw-box" x="28" y="314" width="186" height="62" rx="8" data-info="NVMe SSD / Disk Storage (~100 µs)|Persistent storage. NVMe SSD reads take ~100 µs (1,000× slower than RAM). Spinning HDDs take ~10 ms (100,000× slower than RAM)!"/>
+                <text x="121" y="340" class="hw-label">NVMe SSD / Disk Drive</text>
+                <text x="121" y="356" class="hw-sub">SSD ~100 µs · HDD ~10 ms</text>
+
+                <!-- Console / Network I/O -->
+                <rect id="hw-io" class="hw-box" x="454" y="314" width="154" height="62" rx="8" data-info="Console &amp; Network I/O (NIC / TTY)|Sends bytes to your terminal screen or across the network. Terminal flush ≈ 50–500 µs; network round-trip ≈ 1–100 ms."/>
+                <text x="531" y="340" class="hw-label">NIC / Console I/O</text>
+                <text x="531" y="356" class="hw-sub">TTY ~100 µs · Net ~10 ms</text>
+              </svg>
+            </div>
+            <div class="hw-tooltip" id="hwTooltip">
+              <strong>Tip:</strong> Step through the code or click any motherboard block above to inspect what it does and how fast it is.
+            </div>
+          </div>
+
+          <div class="meters">
+            <div class="meter">
+              <div class="meter-top"><span style="color:var(--cpu)">CPU</span><span id="mCpuTxt">0%</span></div>
+              <div class="mbar"><div class="mfill" id="mCpuBar" style="width:0%; background:var(--cpu);"></div></div>
+            </div>
+            <div class="meter">
+              <div class="meter-top"><span style="color:var(--mem)">RAM / Cache</span><span id="mMemTxt">0%</span></div>
+              <div class="mbar"><div class="mfill" id="mMemBar" style="width:0%; background:var(--mem);"></div></div>
+            </div>
+            <div class="meter">
+              <div class="meter-top"><span style="color:var(--disk)">Disk I/O</span><span id="mDiskTxt">0%</span></div>
+              <div class="mbar"><div class="mfill" id="mDiskBar" style="width:0%; background:var(--disk);"></div></div>
+            </div>
+            <div class="meter">
+              <div class="meter-top"><span style="color:var(--io)">Console/Net</span><span id="mIoTxt">0%</span></div>
+              <div class="mbar"><div class="mfill" id="mIoBar" style="width:0%; background:var(--io);"></div></div>
+            </div>
+          </div>
+
+          <div class="summary-strip">
+            <div class="kpi"><div class="k">Current Step Cost</div><div class="v" id="kStep">—</div></div>
+            <div class="kpi"><div class="k">Cumulative Time</div><div class="v" id="kTotal">0 ns</div></div>
+            <div class="kpi"><div class="k">Scenario Total</div><div class="v" id="kScnTotal">—</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RELATIVE LATENCY SCALE -->
+    <section class="scale-card">
+      <h3>Relative Resource Access Time ("Why Small Code Changes Create 100× Speedups")</h3>
+      <div id="scaleList"></div>
+    </section>
+  </div>
+
+<script>
+const SCALE = [
+  { id: "reg",  label: "CPU Register / ALU",   time: "0.3 – 0.5 ns", pct: 4,   color: "var(--cpu)",  note: "1× baseline (blink of an eye)" },
+  { id: "l1",   label: "L1 Cache Hit",         time: "~1 ns",        pct: 10,  color: "var(--cpu)",  note: "3× register" },
+  { id: "l2",   label: "L2 Cache Hit",         time: "~4 ns",        pct: 18,  color: "var(--mem)",  note: "10× register" },
+  { id: "l3",   label: "L3 Cache Hit",         time: "~12 ns",       pct: 26,  color: "var(--mem)",  note: "30× register" },
+  { id: "ram",  label: "Main RAM (DRAM)",      time: "~100 ns",      pct: 42,  color: "var(--mem)",  note: "100× L1 cache!" },
+  { id: "sys",  label: "OS Syscall / Context", time: "~500 ns",      pct: 55,  color: "var(--io)",   note: "Crossing user → kernel" },
+  { id: "ssd",  label: "NVMe SSD Read",        time: "~100 µs",      pct: 78,  color: "var(--disk)", note: "1,000× slower than RAM" },
+  { id: "net",  label: "HDD / Network RTT",    time: "~10 ms",       pct: 100, color: "var(--io)",   note: "100,000× slower than RAM!" }
+];
+
+const SCENARIOS = {
+  cpu: {
+    name: "CPU-Bound (Math & Branching)",
+    unopt: {
+      title: "cpu_branch_heavy.c (Unoptimized — branch mispredictions)",
+      totalLabel: "185 ms",
+      lines: [
+        { ln: 1, code: "int main(void) {" },
+        { ln: 2, code: "  double sum = 0.0;" },
+        { ln: 3, code: "  for (int i = 0; i < 10000000; i++) {" },
+        { ln: 4, code: "    sum += compute_step(data[i]);" },
+        { ln: 5, code: "  }" },
+        { ln: 6, code: "  printf(\"sum=%.2f\\n\", sum);" },
+        { ln: 7, code: "  return 0;" },
+        { ln: 8, code: "}" },
+        { ln: 9, code: "double compute_step(int x) {" },
+        { ln:10, code: "  if (x % 2 == 0) return x * 1.5;" },
+        { ln:11, code: "  return x * 0.5 + 3.0;" },
+        { ln:12, code: "}" }
+      ],
+      heat: { 2:0, 3:1, 4:2, 6:1, 10:3, 11:2 },
+      lineTime: { 2:"1 ns", 3:"15 ms", 4:"25 ms", 6:"80 µs", 10:"110 ms", 11:"35 ms" },
+      steps: [
+        { ln: 2, stack:["main()"], cost:"1 ns", cum:1, hw:["hw-reg"], bus:[], kind:"cpu", scale:"reg",
+          meters:[20,5,0,0], title:"Initialize accumulator in a CPU register",
+          body:"`sum = 0.0` lives directly inside a fast CPU register (~0.3 ns). Almost free!",
+          opt:"Good: local variables stay in registers rather than RAM." },
+        { ln: 3, stack:["main()"], cost:"15 ms", cum:15e6, hw:["hw-reg","hw-cu"], bus:["bus-cpu-int"], kind:"cpu", scale:"reg",
+          meters:[70,5,0,0], title:"Loop counter over 10 million iterations",
+          body:"Every iteration increments `i` and checks `i < 10000000`. Over 10M iterations, even tiny 1.5 ns steps add up to 15 ms.",
+          opt:"Compiler flags like `-O3` can unroll this loop to reduce counter overhead." },
+        { ln: 4, stack:["main()"], cost:"25 ms", cum:40e6, hw:["hw-cpu","hw-l1"], bus:["bus-cpu-int"], kind:"cpu", scale:"l1",
+          meters:[65,30,0,0], title:"Read `data[i]` from L1 cache and call helper",
+          body:"Sequential read hits L1 cache (~1 ns), then jumps to `compute_step()`. Use Step-In to inspect inside!",
+          opt:"Small helper functions can be marked `static inline` so the compiler avoids call/return overhead." },
+        { ln:10, stack:["main()","compute_step()"], cost:"110 ms", cum:150e6, hw:["hw-cu","hw-alu"], bus:["bus-cpu-int"], kind:"cpu", scale:"reg",
+          meters:[100,10,0,0], title:"HOTSPOT: Unpredictable `if (x % 2 == 0)` branch!",
+          body:"If `data[i]` is random even/odd, the CPU's Branch Predictor guesses wrong ~50% of the time! Every wrong guess throws away work in the CPU pipeline (~5–15 ns wasted per item).",
+          opt:"Fix: replace the `if` with branchless math or sort/partition data so branches stay predictable, and enable `-O3 -march=native` for SIMD." },
+        { ln:11, stack:["main()","compute_step()"], cost:"35 ms", cum:185e6, hw:["hw-alu","hw-reg"], bus:["bus-cpu-int"], kind:"cpu", scale:"reg",
+          meters:[90,5,0,0], title:"Floating-point multiply & add in ALU",
+          body:"Executes scalar multiply/add inside the ALU. Because of the branch above, the compiler cannot pack 4 items together using SIMD (AVX2).",
+          opt:"Without the branch, GCC vectorizes this loop with AVX2 FMA instructions (4× faster!)." },
+        { ln: 6, stack:["main()"], cost:"80 µs", cum:185.08e6, hw:["hw-chipset","hw-io"], bus:["bus-chip","bus-io"], kind:"io", scale:"sys",
+          meters:[10,5,0,65], title:"Print final summary once to console",
+          body:"One single `printf()` outside the loop barely affects total runtime (0.04%).",
+          opt:"Great habit: print summaries once, never inside a 10M-iteration loop." }
+      ]
+    },
+    opt: {
+      title: "cpu_branchless_simd.c (Optimized — branchless + -O3 -march=native)",
+      totalLabel: "18 ms (10.3× faster!)",
+      lines: [
+        { ln: 1, code: "int main(void) {" },
+        { ln: 2, code: "  double sum = 0.0;" },
+        { ln: 3, code: "  for (int i = 0; i < 10000000; i++) {" },
+        { ln: 4, code: "    int is_even = !(data[i] & 1);" },
+        { ln: 5, code: "    double m = is_even ? 1.5 : 0.5; // cmov / SIMD" },
+        { ln: 6, code: "    sum += data[i] * m + (!is_even) * 3.0;" },
+        { ln: 7, code: "  }" },
+        { ln: 8, code: "  printf(\"sum=%.2f\\n\", sum);" },
+        { ln: 9, code: "}" }
+      ],
+      heat: { 2:0, 3:1, 4:1, 5:1, 6:2, 8:0 },
+      lineTime: { 2:"1 ns", 3:"3 ms", 4:"3 ms", 5:"3 ms", 6:"9 ms", 8:"80 µs" },
+      steps: [
+        { ln: 2, stack:["main()"], cost:"1 ns", cum:1, hw:["hw-reg"], bus:[], kind:"cpu", scale:"reg",
+          meters:[20,0,0,0], title:"Accumulator in register", body:"Same setup — zero overhead.", opt:"Keep hot scalars local." },
+        { ln: 4, stack:["main()"], cost:"3 ms", cum:3e6, hw:["hw-alu","hw-l1"], bus:["bus-cpu-int"], kind:"cpu", scale:"l1",
+          meters:[85,20,0,0], title:"Bitwise `& 1` check (no branch!)", body:"Replaces modulo `% 2` and unpredictable `if` with a single bitwise op.", opt:"No pipeline flushes because execution never jumps unpredictably." },
+        { ln: 6, stack:["main()"], cost:"15 ms", cum:18e6, hw:["hw-alu","hw-reg"], bus:["bus-cpu-int"], kind:"cpu", scale:"reg",
+          meters:[98,15,0,0], title:"Vectorized SIMD FMA execution", body:"With no branch, GCC emits AVX2 instructions processing 4 elements per cycle — cutting total runtime from 185 ms down to ~18 ms!", opt:"10.3× faster using the exact same CPU core." },
+        { ln: 8, stack:["main()"], cost:"80 µs", cum:18.08e6, hw:["hw-chipset","hw-io"], bus:["bus-chip","bus-io"], kind:"io", scale:"sys",
+          meters:[10,5,0,60], title:"Single final print", body:"Prints verified result once.", opt:"Always verify output matches the unoptimized checksum!" }
+      ]
+    }
+  },
+
+  mem: {
+    name: "Memory / Cache-Bound (Matrix Multiply)",
+    unopt: {
+      title: "matmul_naive.c (Unoptimized — i-j-k cache misses)",
+      totalLabel: "7,621 ms (our actual C run!)",
+      lines: [
+        { ln: 1, code: "void matmul_naive(double *A, double *B, double *C, int N) {" },
+        { ln: 2, code: "  for (int i = 0; i < N; i++)" },
+        { ln: 3, code: "    for (int j = 0; j < N; j++) {" },
+        { ln: 4, code: "      double sum = 0.0;" },
+        { ln: 5, code: "      for (int k = 0; k < N; k++) {" },
+        { ln: 6, code: "        sum += A[i*N+k] * B[k*N+j]; // B jumps 8 KB!" },
+        { ln: 7, code: "      }" },
+        { ln: 8, code: "      C[i*N+j] = sum;" },
+        { ln: 9, code: "    }" },
+        { ln:10, code: "}" }
+      ],
+      heat: { 2:0, 3:1, 4:0, 5:1, 6:3, 8:1 },
+      lineTime: { 2:"1 ms", 3:"4 ms", 4:"1 ms", 5:"15 ms", 6:"7,590 ms", 8:"10 ms" },
+      steps: [
+        { ln: 2, stack:["main()","matmul_naive()"], cost:"1 ms", cum:1e6, hw:["hw-reg","hw-cu"], bus:["bus-cpu-int"], kind:"cpu", scale:"reg",
+          meters:[25,5,0,0], title:"Outer row loop `i`", body:"Walks each row of output matrix `C` (N=1024).", opt:"Outer loops run rarely — focus optimization on the innermost loop." },
+        { ln: 4, stack:["main()","matmul_naive()"], cost:"1 ms", cum:2e6, hw:["hw-reg"], bus:[], kind:"cpu", scale:"reg",
+          meters:[15,0,0,0], title:"Zero out accumulator", body:"`sum` lives in a register.", opt:"Already optimal." },
+        { ln: 6, stack:["main()","matmul_naive()"], cost:"7,590 ms", cum:7592e6, hw:["hw-ram","hw-l3","hw-l2","hw-l1","hw-alu"], bus:["bus-mem","bus-cpu-int"], kind:"mem", scale:"ram",
+          meters:[12,100,0,0], title:"HOTSPOT: Constant DRAM Cache Misses on `B[k*N+j]`!",
+          body:"Reading `B` column-by-column jumps `1024 × 8 = 8,192 bytes` on every step. The CPU fetches a 64-byte cache line, uses just 8 bytes, and throws the rest away. The CPU spends ~99% of time stalled waiting on RAM (~100 ns per miss)!",
+          opt:"Fix: reorder loops to `i-k-j` or tile into `64×64` blocks (32 KiB each) so active tiles stay inside L1/L2 cache!" },
+        { ln: 8, stack:["main()","matmul_naive()"], cost:"10 ms", cum:7621e6, hw:["hw-l1","hw-ram"], bus:["bus-mem"], kind:"mem", scale:"l1",
+          meters:[20,40,0,0], title:"Write result to `C[i*N+j]`", body:"Writes once per `(i, j)` pair — tiny fraction of total time.", opt:"Always verify with a checksum." }
+      ]
+    },
+    opt: {
+      title: "matmul_tiled.c (Optimized — 64×64 L1/L2 cache tiles)",
+      totalLabel: "125 ms (61.1× faster — our actual C run!)",
+      lines: [
+        { ln: 1, code: "void matmul_tiled(double *A, double *B, double *C, int N, int BS) {" },
+        { ln: 2, code: "  for (int ii = 0; ii < N; ii += BS)" },
+        { ln: 3, code: "    for (int kk = 0; kk < N; kk += BS)" },
+        { ln: 4, code: "      for (int jj = 0; jj < N; jj += BS)" },
+        { ln: 5, code: "        for (int i = ii; i < min(ii+BS,N); i++)" },
+        { ln: 6, code: "          for (int k = kk; k < min(kk+BS,N); k++) {" },
+        { ln: 7, code: "            double aik = A[i*N+k];" },
+        { ln: 8, code: "            for (int j = jj; j < min(jj+BS,N); j++)" },
+        { ln: 9, code: "              C[i*N+j] += aik * B[k*N+j]; // L1 hit + SIMD!" },
+        { ln:10, code: "          }" },
+        { ln:11, code: "}" }
+      ],
+      heat: { 2:0, 3:0, 4:0, 5:1, 6:1, 7:1, 8:1, 9:2 },
+      lineTime: { 2:"<1 ms", 3:"<1 ms", 4:"<1 ms", 5:"2 ms", 6:"6 ms", 7:"5 ms", 8:"12 ms", 9:"100 ms" },
+      steps: [
+        { ln: 2, stack:["main()","matmul_tiled()"], cost:"<1 ms", cum:0.5e6, hw:["hw-reg","hw-l2"], bus:[], kind:"cpu", scale:"reg",
+          meters:[20,10,0,0], title:"Partition matrices into 64×64 tiles", body:"Each tile is `64×64×8 = 32 KiB`, so active sub-blocks of A, B, and C fit comfortably inside fast L2 cache.", opt:"Sweep BS = 16, 32, 64, 128 to find your CPU's sweet spot." },
+        { ln: 7, stack:["main()","matmul_tiled()"], cost:"5 ms", cum:5.5e6, hw:["hw-reg","hw-l1"], bus:["bus-cpu-int"], kind:"cpu", scale:"l1",
+          meters:[45,25,0,0], title:"Hoist `aik` into a register", body:"Read once and reused across the entire tile row of `j`.", opt:"Loop-invariant scalar lets the compiler broadcast `aik` across a SIMD register." },
+        { ln: 9, stack:["main()","matmul_tiled()"], cost:"119 ms", cum:124.68e6, hw:["hw-l1","hw-l2","hw-alu"], bus:["bus-cpu-int"], kind:"cpu", scale:"l1",
+          meters:[92,35,0,0], title:"L1/L2 Cache Hits + AVX2 SIMD!", body:"Both `B` and `C` now walk sequentially (stride 1). DRAM stalls nearly vanish — runtime drops from **7,621 ms → 125 ms (61.1× faster!)**", opt:"Next level: add OpenMP multithreading across all cores." }
+      ]
+    }
+  },
+
+  disk: {
+    name: "Disk I/O-Bound (Unbuffered vs. Buffered)",
+    unopt: {
+      title: "copy_unbuffered.c (Unoptimized — 1 byte per syscall!)",
+      totalLabel: "~4,200 ms for 10 MB file",
+      lines: [
+        { ln: 1, code: "int main(void) {" },
+        { ln: 2, code: "  int fd_in  = open(\"big.dat\", O_RDONLY);" },
+        { ln: 3, code: "  int fd_out = open(\"out.dat\", O_WRONLY|O_CREAT, 0644);" },
+        { ln: 4, code: "  char ch;" },
+        { ln: 5, code: "  while (read(fd_in, &ch, 1) == 1) { // 10M syscalls!" },
+        { ln: 6, code: "    write(fd_out, &ch, 1);           // 10M syscalls!" },
+        { ln: 7, code: "  }" },
+        { ln: 8, code: "  close(fd_in); close(fd_out);" },
+        { ln: 9, code: "}" }
+      ],
+      heat: { 2:1, 3:1, 5:3, 6:3, 8:1 },
+      lineTime: { 2:"150 µs", 3:"200 µs", 5:"2,050 ms", 6:"2,150 ms", 8:"100 µs" },
+      steps: [
+        { ln: 2, stack:["main()","open()"], cost:"150 µs", cum:1.5e5, hw:["hw-chipset","hw-disk"], bus:["bus-chip","bus-disk"], kind:"disk", scale:"ssd",
+          meters:[5,10,60,0], title:"Open input file on SSD", body:"OS looks up file metadata on disk (~100–150 µs on NVMe SSD; ~10 ms on spinning HDD).", opt:"Opening once outside loops is great." },
+        { ln: 5, stack:["main()","syscall: read(1)"], cost:"2,050 ms", cum:2050e6, hw:["hw-chipset","hw-ram","hw-disk"], bus:["bus-chip","bus-disk","bus-mem"], kind:"disk", scale:"sys",
+          meters:[35,20,100,0], title:"HOTSPOT: 10 million tiny `read()` syscalls!",
+          body:"Reading 1 byte at a time crosses the user→kernel wall **10 million times**. Each syscall costs ~200–500 ns just in context switching, even when data is already in the OS Page Cache!",
+          opt:"Fix: read in large chunks (e.g., 64 KiB buffer) — drops syscalls from 10,000,000 down to just 160!" },
+        { ln: 6, stack:["main()","syscall: write(1)"], cost:"2,150 ms", cum:4200e6, hw:["hw-chipset","hw-ram","hw-disk"], bus:["bus-chip","bus-disk","bus-mem"], kind:"disk", scale:"ssd",
+          meters:[30,20,100,0], title:"HOTSPOT: 10 million tiny `write()` syscalls!",
+          body:"Writes 1 byte per OS call. Huge kernel overhead and sluggish disk flushing.",
+          opt:"Use `fread`/`fwrite` (buffered stdio) or a 64 KiB `buf[]` with `read()`/`write()`." },
+        { ln: 8, stack:["main()","close()"], cost:"100 µs", cum:4200.1e6, hw:["hw-chipset","hw-disk"], bus:["bus-chip","bus-disk"], kind:"disk", scale:"ssd",
+          meters:[5,5,30,0], title:"Close file descriptors", body:"Releases OS handles cleanly.", opt:"Always close files (and check return errors)." }
+      ]
+    },
+    opt: {
+      title: "copy_buffered.c (Optimized — 64 KiB chunk buffer)",
+      totalLabel: "~12 ms for 10 MB file (350× faster!)",
+      lines: [
+        { ln: 1, code: "int main(void) {" },
+        { ln: 2, code: "  int fd_in  = open(\"big.dat\", O_RDONLY);" },
+        { ln: 3, code: "  int fd_out = open(\"out.dat\", O_WRONLY|O_CREAT, 0644);" },
+        { ln: 4, code: "  char buf[65536]; // 64 KiB buffer (fits in L1/L2!)" },
+        { ln: 5, code: "  ssize_t n;" },
+        { ln: 6, code: "  while ((n = read(fd_in, buf, sizeof(buf))) > 0)" },
+        { ln: 7, code: "    write(fd_out, buf, n); // only ~160 syscalls!" },
+        { ln: 8, code: "  close(fd_in); close(fd_out);" },
+        { ln: 9, code: "}" }
+      ],
+      heat: { 2:1, 3:1, 4:0, 6:2, 7:2, 8:0 },
+      lineTime: { 2:"150 µs", 3:"200 µs", 4:"10 ns", 6:"5.5 ms", 7:"6.1 ms", 8:"100 µs" },
+      steps: [
+        { ln: 4, stack:["main()"], cost:"10 ns", cum:10, hw:["hw-l1","hw-l2","hw-ram"], bus:["bus-mem"], kind:"mem", scale:"l2",
+          meters:[5,35,0,0], title:"Allocate 64 KiB buffer on stack", body:"Stays hot inside L2 cache while moving big chunks.", opt:"32–64 KiB is usually the sweet spot for disk I/O." },
+        { ln: 6, stack:["main()","syscall: read(64K)"], cost:"5.5 ms", cum:5.5e6, hw:["hw-disk","hw-ram","hw-chipset"], bus:["bus-disk","bus-mem","bus-chip"], kind:"disk", scale:"ssd",
+          meters:[10,45,75,0], title:"Only ~160 `read()` syscalls instead of 10M!", body:"Now limited purely by real NVMe SSD/Page Cache bandwidth instead of syscall overhead.", opt:"350× faster with literally 2 lines changed!" },
+        { ln: 7, stack:["main()","syscall: write(64K)"], cost:"6.1 ms", cum:11.6e6, hw:["hw-disk","hw-ram","hw-chipset"], bus:["bus-disk","bus-mem","bus-chip"], kind:"disk", scale:"ssd",
+          meters:[10,45,75,0], title:"Bulk `write()` to OS page cache / SSD", body:"Kernel batches large contiguous writes smoothly to the NVMe controller.", opt:"For huge files, `sendfile()` / `mmap()` can skip extra user-space copies." }
+      ]
+    }
+  },
+
+  io: {
+    name: "Console / Network I/O-Bound",
+    unopt: {
+      title: "log_per_line.c (Unoptimized — flushing per item)",
+      totalLabel: "~1,800 ms for 100,000 log lines",
+      lines: [
+        { ln: 1, code: "int main(void) {" },
+        { ln: 2, code: "  for (int i = 0; i < 100000; i++) {" },
+        { ln: 3, code: "    printf(\"item=%d val=%d\\n\", i, i * 2);" },
+        { ln: 4, code: "    fflush(stdout); // forces immediate I/O!" },
+        { ln: 5, code: "  }" },
+        { ln: 6, code: "  return 0;" },
+        { ln: 7, code: "}" }
+      ],
+      heat: { 2:0, 3:2, 4:3 },
+      lineTime: { 2:"1 ms", 3:"240 ms", 4:"1,560 ms" },
+      steps: [
+        { ln: 2, stack:["main()"], cost:"1 ms", cum:1e6, hw:["hw-reg"], bus:[], kind:"cpu", scale:"reg",
+          meters:[20,0,0,0], title:"Simple counter loop", body:"The loop math itself takes less than 1 ms total!", opt:"Never blame the loop before profiling." },
+        { ln: 3, stack:["main()","printf()"], cost:"240 ms", cum:241e6, hw:["hw-cpu","hw-ram"], bus:["bus-mem"], kind:"mem", scale:"ram",
+          meters:[40,35,0,25], title:"Format string into buffer", body:"Converts integers to ASCII text inside a RAM buffer (~2.4 µs/call).", opt:"Formatting is much cheaper than flushing I/O." },
+        { ln: 4, stack:["main()","fflush() → write()"], cost:"1,560 ms", cum:1801e6, hw:["hw-chipset","hw-io","hw-ram"], bus:["bus-chip","bus-io","bus-mem"], kind:"io", scale:"net",
+          meters:[10,15,0,100], title:"HOTSPOT: 100,000 forced console/socket flushes!",
+          body:"`fflush()` immediately hands every single line to the OS and terminal/NIC driver. If this were a network socket with 10 ms round-trip latency, 100k flushes would take **16 minutes**!",
+          opt:"Fix: build output in a batch buffer (or remove `fflush()` inside the loop) and flush once every 64 KiB!" }
+      ]
+    },
+    opt: {
+      title: "log_batched.c (Optimized — batched output buffer)",
+      totalLabel: "~18 ms (100× faster!)",
+      lines: [
+        { ln: 1, code: "int main(void) {" },
+        { ln: 2, code: "  static char buf[65536];" },
+        { ln: 3, code: "  setvbuf(stdout, buf, _IOFBF, sizeof(buf));" },
+        { ln: 4, code: "  for (int i = 0; i < 100000; i++) {" },
+        { ln: 5, code: "    printf(\"item=%d val=%d\\n\", i, i * 2);" },
+        { ln: 6, code: "  }" },
+        { ln: 7, code: "  fflush(stdout); // flush ONCE at the end!" },
+        { ln: 8, code: "}" }
+      ],
+      heat: { 2:0, 3:0, 4:0, 5:2, 7:1 },
+      lineTime: { 2:"10 ns", 3:"50 ns", 4:"1 ms", 5:"16 ms", 7:"1 ms" },
+      steps: [
+        { ln: 3, stack:["main()","setvbuf()"], cost:"50 ns", cum:50, hw:["hw-ram"], bus:["bus-mem"], kind:"mem", scale:"l2",
+          meters:[5,20,0,0], title:"Attach a 64 KiB full buffer (`_IOFBF`)", body:"Tells C's standard library: 'Wait until 64 KiB fills up before waking the OS/terminal.'", opt:"Full buffering turns thousands of tiny I/O waits into a handful of bulk sends." },
+        { ln: 5, stack:["main()","printf()"], cost:"16 ms", cum:16e6, hw:["hw-cpu","hw-l2","hw-ram"], bus:["bus-mem","bus-cpu-int"], kind:"cpu", scale:"l2",
+          meters:[65,35,0,10], title:"Append formatted lines straight into RAM buffer", body:"Stays in fast user-space memory with almost zero kernel/terminal stalls.", opt:"CPU does useful formatting work instead of waiting on devices." },
+        { ln: 7, stack:["main()","fflush() → write()"], cost:"1 ms", cum:18e6, hw:["hw-chipset","hw-io"], bus:["bus-chip","bus-io"], kind:"io", scale:"ssd",
+          meters:[10,10,0,50], title:"Single bulk flush at the end", body:"One smooth transfer to the console/NIC driver. Total time plunges from **1,800 ms → 18 ms (100× faster!)**", opt:"Same batching principle applies to databases, HTTP APIs, and logging pipelines." }
+      ]
+    }
+  },
+
+  alloc: {
+    name: "Heap Allocator Churn (malloc/free)",
+    unopt: {
+      title: "malloc_churn.c (Unoptimized — 1M heap allocations)",
+      totalLabel: "~420 ms",
+      lines: [
+        { ln: 1, code: "int main(void) {" },
+        { ln: 2, code: "  long total = 0;" },
+        { ln: 3, code: "  for (int i = 0; i < 1000000; i++) {" },
+        { ln: 4, code: "    int *tmp = malloc(64 * sizeof(int)); // heap!" },
+        { ln: 5, code: "    fill_and_sum(tmp, &total);" },
+        { ln: 6, code: "    free(tmp); // returns chunk to allocator" },
+        { ln: 7, code: "  }" },
+        { ln: 8, code: "  printf(\"total=%ld\\n\", total);" },
+        { ln: 9, code: "}" }
+      ],
+      heat: { 2:0, 3:1, 4:3, 5:1, 6:3, 8:0 },
+      lineTime: { 2:"1 ns", 3:"2 ms", 4:"245 ms", 5:"18 ms", 6:"155 ms", 8:"80 µs" },
+      steps: [
+        { ln: 3, stack:["main()"], cost:"2 ms", cum:2e6, hw:["hw-reg"], bus:[], kind:"cpu", scale:"reg",
+          meters:[20,5,0,0], title:"Loop 1 million times", body:"The loop counter itself is practically free.", opt:"Focus on what happens inside the loop body." },
+        { ln: 4, stack:["main()","malloc(256B)"], cost:"245 ms", cum:247e6, hw:["hw-cpu","hw-ram","hw-l2"], bus:["bus-mem","bus-cpu-int"], kind:"mem", scale:"ram",
+          meters:[55,95,0,0], title:"HOTSPOT: 1M calls to `malloc()`!", body:"Every call searches free-lists, updates allocator metadata, and may acquire internal thread locks — costing ~245 ns per call even when RAM is already available.", opt:"Fix: allocate one reusable buffer (or use a stack array) OUTSIDE the loop!" },
+        { ln: 5, stack:["main()","fill_and_sum()"], cost:"18 ms", cum:265e6, hw:["hw-alu","hw-l1"], bus:["bus-cpu-int"], kind:"cpu", scale:"l1",
+          meters:[60,25,0,0], title:"Actual useful math inside `fill_and_sum()`", body:"The real work takes only 18 ms — less than 5% of total runtime!", opt:"Profilers spot this immediately: allocator overhead dwarfing real work." },
+        { ln: 6, stack:["main()","free()"], cost:"155 ms", cum:420e6, hw:["hw-cpu","hw-ram"], bus:["bus-mem"], kind:"mem", scale:"ram",
+          meters:[45,85,0,0], title:"HOTSPOT: 1M calls to `free()`!", body:"Coalescing and bookkeeping chunks back into the heap eats another 37% of runtime.", opt:"Reuse a single buffer or use an arena allocator for batch lifetimes." }
+      ]
+    },
+    opt: {
+      title: "malloc_reused.c (Optimized — single buffer reused)",
+      totalLabel: "~18 ms (23× faster!)",
+      lines: [
+        { ln: 1, code: "int main(void) {" },
+        { ln: 2, code: "  long total = 0;" },
+        { ln: 3, code: "  int tmp[64]; // allocated ONCE on stack!" },
+        { ln: 4, code: "  for (int i = 0; i < 1000000; i++) {" },
+        { ln: 5, code: "    fill_and_sum(tmp, &total);" },
+        { ln: 6, code: "  }" },
+        { ln: 7, code: "  printf(\"total=%ld\\n\", total);" },
+        { ln: 8, code: "}" }
+      ],
+      heat: { 2:0, 3:0, 4:0, 5:2, 7:0 },
+      lineTime: { 2:"1 ns", 3:"1 ns", 4:"2 ms", 5:"16 ms", 7:"80 µs" },
+      steps: [
+        { ln: 3, stack:["main()"], cost:"1 ns", cum:1, hw:["hw-l1","hw-reg"], bus:[], kind:"cpu", scale:"l1",
+          meters:[10,15,0,0], title:"Reserve 256 bytes ONCE on the stack", body:"Just moves the stack pointer by 256 bytes — zero allocator locks, zero metadata.", opt:"For larger buffers (>64 KiB), call `malloc()` once before the loop and `free()` once after." },
+        { ln: 5, stack:["main()","fill_and_sum()"], cost:"18 ms", cum:18e6, hw:["hw-alu","hw-l1"], bus:["bus-cpu-int"], kind:"cpu", scale:"l1",
+          meters:[90,20,0,0], title:"100% of time spent on real work!", body:"`tmp` stays hot in L1 cache on every iteration. Runtime drops from **420 ms → 18 ms (23× faster)**.", opt:"Zero heap fragmentation and deterministic speed." }
+      ]
+    }
+  },
+
+  strcat: {
+    name: "O(N²) String Concatenation",
+    unopt: {
+      title: "strcat_loop.c (Unoptimized — rescans from byte 0!)",
+      totalLabel: "~950 ms for 50,000 appends",
+      lines: [
+        { ln: 1, code: "int main(void) {" },
+        { ln: 2, code: "  char buf[2000000] = \"\";" },
+        { ln: 3, code: "  for (int i = 0; i < 50000; i++) {" },
+        { ln: 4, code: "    strcat(buf, \"hello,\"); // scans from index 0!" },
+        { ln: 5, code: "  }" },
+        { ln: 6, code: "  printf(\"len=%zu\\n\", strlen(buf));" },
+        { ln: 7, code: "}" }
+      ],
+      heat: { 2:0, 3:0, 4:3, 6:1 },
+      lineTime: { 2:"1 ms", 3:"1 ms", 4:"947 ms", 6:"1 ms" },
+      steps: [
+        { ln: 2, stack:["main()"], cost:"1 ms", cum:1e6, hw:["hw-ram"], bus:["bus-mem"], kind:"mem", scale:"ram",
+          meters:[10,30,0,0], title:"Reserve 2 MB destination buffer", body:"Just one allocation, ready for 50,000 short appends.", opt:"Buffer sizing itself is fine here." },
+        { ln: 4, stack:["main()","strcat()"], cost:"947 ms", cum:948e6, hw:["hw-l1","hw-l2","hw-ram","hw-alu"], bus:["bus-mem","bus-cpu-int"], kind:"mem", scale:"ram",
+          meters:[85,80,0,0], title:"HOTSPOT: Schlemiel the Painter's O(N²) bug!", body:"C strings don't store their length! Every `strcat()` walks from byte 0 searching for `'\\0'`. By iteration 50,000, it has rescanned ~7.5 BILLION bytes just to append 6 bytes!", opt:"Fix: keep a running `size_t len` cursor and copy directly to `buf + len` with `memcpy()` — O(N) total!" },
+        { ln: 6, stack:["main()","strlen()"], cost:"1 ms", cum:949e6, hw:["hw-l1","hw-l2"], bus:["bus-cpu-int"], kind:"cpu", scale:"l2",
+          meters:[30,25,0,0], title:"Extra full-string scan at end", body:"Scans the final 300 KB string one more time.", opt:"Already known if you track `len`!" }
+      ]
+    },
+    opt: {
+      title: "strcat_cursor.c (Optimized — track end pointer)",
+      totalLabel: "~0.4 ms (2,375× faster!)",
+      lines: [
+        { ln: 1, code: "int main(void) {" },
+        { ln: 2, code: "  char buf[2000000];" },
+        { ln: 3, code: "  size_t len = 0;" },
+        { ln: 4, code: "  for (int i = 0; i < 50000; i++) {" },
+        { ln: 5, code: "    memcpy(buf + len, \"hello,\", 6);" },
+        { ln: 6, code: "    len += 6; // jump straight to the end!" },
+        { ln: 7, code: "  }" },
+        { ln: 8, code: "  buf[len] = '\\0';" },
+        { ln: 9, code: "}" }
+      ],
+      heat: { 2:0, 3:0, 4:0, 5:1, 6:0, 8:0 },
+      lineTime: { 2:"10 ns", 3:"1 ns", 4:"50 µs", 5:"320 µs", 6:"20 µs", 8:"1 ns" },
+      steps: [
+        { ln: 3, stack:["main()"], cost:"1 ns", cum:1, hw:["hw-reg"], bus:[], kind:"cpu", scale:"reg",
+          meters:[10,0,0,0], title:"Track current length in a register", body:"`len` remembers exactly where the string ends.", opt:"In production, wrap `(ptr, len, cap)` in a string-builder struct." },
+        { ln: 5, stack:["main()","memcpy()"], cost:"320 µs", cum:3.2e5, hw:["hw-l1","hw-alu"], bus:["bus-cpu-int"], kind:"cpu", scale:"l1",
+          meters:[70,25,0,0], title:"Write directly at `buf + len` (O(1) per append!)", body:"Copies only 300 KB total instead of rescanning 7.5 GB. Runtime plummets from **950 ms → 0.4 ms (2,375× faster!)**.", opt:"Algorithmic complexity wins beat every compiler flag." }
+      ]
+    }
+  },
+
+  list: {
+    name: "Linked List vs. Contiguous Array",
+    unopt: {
+      title: "linked_list_sum.c (Unoptimized — pointer chasing)",
+      totalLabel: "~110 ms for 2M nodes",
+      lines: [
+        { ln: 1, code: "struct Node { int val; struct Node *next; };" },
+        { ln: 2, code: "long sum_list(struct Node *head) {" },
+        { ln: 3, code: "  long sum = 0;" },
+        { ln: 4, code: "  for (struct Node *p = head; p != NULL; p = p->next) {" },
+        { ln: 5, code: "    sum += p->val; // random heap address!" },
+        { ln: 6, code: "  }" },
+        { ln: 7, code: "  return sum;" },
+        { ln: 8, code: "}" }
+      ],
+      heat: { 3:0, 4:3, 5:2 },
+      lineTime: { 3:"1 ns", 4:"88 ms", 5:"22 ms" },
+      steps: [
+        { ln: 4, stack:["main()","sum_list()"], cost:"88 ms", cum:88e6, hw:["hw-ram","hw-l3","hw-l2","hw-l1"], bus:["bus-mem"], kind:"mem", scale:"ram",
+          meters:[10,100,0,0], title:"HOTSPOT: Pointer chasing defeats prefetcher!", body:"Each `p->next` jumps to an unpredictable heap address. The CPU cannot guess the next node until the current RAM fetch finishes (~100 ns stall per node!).", opt:"Fix: store elements in a contiguous dynamic array (`int *arr`) for predictable sequential prefetching!" },
+        { ln: 5, stack:["main()","sum_list()"], cost:"22 ms", cum:110e6, hw:["hw-alu","hw-l1"], bus:["bus-cpu-int"], kind:"cpu", scale:"l1",
+          meters:[30,40,0,0], title:"Adding `p->val` takes almost no time", body:"Only 1 integer add once the data finally arrives from RAM.", opt:"Even though both are O(N), arrays routinely beat linked lists by 10–50×." }
+      ]
+    },
+    opt: {
+      title: "array_sum.c (Optimized — contiguous array + SIMD)",
+      totalLabel: "~1.8 ms (61× faster!)",
+      lines: [
+        { ln: 1, code: "long sum_array(const int *arr, size_t n) {" },
+        { ln: 2, code: "  long sum = 0;" },
+        { ln: 3, code: "  for (size_t i = 0; i < n; i++) {" },
+        { ln: 4, code: "    sum += arr[i]; // stride 1 + prefetch + SIMD!" },
+        { ln: 5, code: "  }" },
+        { ln: 6, code: "  return sum;" },
+        { ln: 7, code: "}" }
+      ],
+      heat: { 2:0, 3:0, 4:2 },
+      lineTime: { 2:"1 ns", 3:"0.2 ms", 4:"1.6 ms" },
+      steps: [
+        { ln: 4, stack:["main()","sum_array()"], cost:"1.8 ms", cum:1.8e6, hw:["hw-l1","hw-l2","hw-alu"], bus:["bus-mem","bus-cpu-int"], kind:"cpu", scale:"l1",
+          meters:[85,45,0,0], title:"Sequential cache-line streaming + AVX2 SIMD!", body:"Each 64-byte cache line holds **16 ints**! Hardware prefetcher fetches the next line before you ask, and SIMD adds 8 ints per cycle — **110 ms → 1.8 ms (61× faster)**.", opt:"Prefer contiguous arrays/slices/Vecs over linked lists in performance-critical code." }
+      ]
+    }
+  },
+
+  false: {
+    name: "False Sharing (Multicore Cache Bouncing)",
+    unopt: {
+      title: "false_sharing.c (Unoptimized — shared 64B cache line)",
+      totalLabel: "~310 ms (2 threads fighting!)",
+      lines: [
+        { ln: 1, code: "struct Counters { long a; long b; }; // same 64B line!" },
+        { ln: 2, code: "struct Counters c = {0, 0};" },
+        { ln: 3, code: "void *worker_a(void *_) {" },
+        { ln: 4, code: "  for (long i = 0; i < 50000000; i++) c.a++; // ping-pong!" },
+        { ln: 5, code: "}" },
+        { ln: 6, code: "void *worker_b(void *_) {" },
+        { ln: 7, code: "  for (long i = 0; i < 50000000; i++) c.b++; // ping-pong!" },
+        { ln: 8, code: "}" }
+      ],
+      heat: { 4:3, 7:3 },
+      lineTime: { 4:"310 ms", 7:"310 ms" },
+      steps: [
+        { ln: 4, stack:["thread_A","worker_a()"], cost:"310 ms", cum:310e6, hw:["hw-l1","hw-l2","hw-l3"], bus:["bus-cpu-int","bus-mem"], kind:"disk", scale:"l3",
+          meters:[40,100,0,0], title:"HOTSPOT: Cache-line invalidation on Core 0!", body:"Even though Thread A only touches `c.a` and Thread B only touches `c.b`, BOTH variables live inside the **same 64-byte cache line**. Every write forces Core 1 to drop and re-fetch the line via L3!", opt:"Fix: pad each counter to 64 bytes (`alignas(64)`) OR accumulate in a local register variable and write once!" },
+        { ln: 7, stack:["thread_B","worker_b()"], cost:"310 ms", cum:310e6, hw:["hw-l1","hw-l2","hw-l3"], bus:["bus-cpu-int","bus-mem"], kind:"disk", scale:"l3",
+          meters:[40,100,0,0], title:"Core 1 steals the cache line right back!", body:"Two threads end up *slower* than one thread because they spend all their time playing cache-line ping-pong.", opt:"This hidden bug is called **false sharing** — invisible in source code, crystal clear in hardware profilers." }
+      ]
+    },
+    opt: {
+      title: "no_false_sharing.c (Optimized — alignas(64) padding)",
+      totalLabel: "~32 ms (9.7× faster!)",
+      lines: [
+        { ln: 1, code: "#include <stdalign.h>" },
+        { ln: 2, code: "struct Counters {" },
+        { ln: 3, code: "  alignas(64) long a; // own 64-byte cache line" },
+        { ln: 4, code: "  alignas(64) long b; // own 64-byte cache line" },
+        { ln: 5, code: "};" },
+        { ln: 6, code: "void *worker_a(void *_) {" },
+        { ln: 7, code: "  long local = 0;" },
+        { ln: 8, code: "  for (long i = 0; i < 50000000; i++) local++;" },
+        { ln: 9, code: "  c.a = local; // write ONCE at the end!" },
+        { ln:10, code: "}" }
+      ],
+      heat: { 3:0, 4:0, 7:0, 8:2, 9:0 },
+      lineTime: { 8:"32 ms", 9:"10 ns" },
+      steps: [
+        { ln: 3, stack:["main()"], cost:"0 ns", cum:0, hw:["hw-l1"], bus:[], kind:"cpu", scale:"l1",
+          meters:[5,15,0,0], title:"Separate cache lines prevent fighting", body:"`alignas(64)` guarantees `c.a` and `c.b` sit in completely different 64-byte cache lines.", opt:"Even better: also keep the loop counter in a thread-local register (`local`)." },
+        { ln: 8, stack:["thread_A","worker_a()"], cost:"32 ms", cum:32e6, hw:["hw-reg","hw-alu"], bus:[], kind:"cpu", scale:"reg",
+          meters:[100,0,0,0], title:"Full parallel speed with zero cache bouncing!", body:"Both cores run independently at full speed — dropping runtime from **310 ms → 32 ms (9.7× faster)**.", opt:"Write to shared memory once after the loop finishes." }
+      ]
+    }
+  }
+};
+
+let state = { scn: "cpu", opt: false, heatmap: true, stepIdx: 0, timer: null };
+
+function fmtTime(ns) {
+  if (ns < 1000) return `${ns.toFixed(0)} ns`;
+  if (ns < 1e6) return `${(ns / 1000).toFixed(1)} µs`;
+  if (ns < 1e9) return `${(ns / 1e6).toFixed(2)} ms`;
+  return `${(ns / 1e9).toFixed(2)} s`;
+}
+
+function activeData() {
+  return SCENARIOS[state.scn][state.opt ? "opt" : "unopt"];
+}
+
+function renderScale(activeId) {
+  const wrap = document.getElementById("scaleList");
+  wrap.innerHTML = SCALE.map(s => `
+    <div class="scale-row ${s.id === activeId ? "lit" : ""}">
+      <span>${s.label}</span>
+      <div class="sbar-track"><div class="sbar-fill" style="width:${s.pct}%; background:${s.color};"></div></div>
+      <span style="text-align:right; font-variant-numeric:tabular-nums;" title="${s.note}">${s.time}</span>
+    </div>
+  `).join("");
+}
+
+function render() {
+  const data = activeData();
+  const step = data.steps[state.stepIdx] || data.steps[0];
+  document.getElementById("codeTitle").textContent = data.title;
+  document.getElementById("kScnTotal").textContent = data.totalLabel;
+
+  // Code lines + heatmap
+  const codeView = document.getElementById("codeView");
+  codeView.setAttribute("tabindex", "0");
+  codeView.setAttribute("aria-label", "Code view: use Up and Down arrow keys to step through lines");
+  codeView.innerHTML = data.lines.map(l => {
+    const h = data.heat[l.ln] || 0;
+    const isCur = l.ln === step.ln;
+    const cls = `code-line ${state.heatmap ? "hm-" + h : "hm-0"} ${isCur ? "current" : ""}`;
+    const barW = h === 3 ? 100 : h === 2 ? 62 : h === 1 ? 26 : 0;
+    const barC = h === 3 ? "#ef4444" : h === 2 ? "#f59e0b" : "#3b82f6";
+    const t = data.lineTime[l.ln] || "";
+    return `<div class="${cls}" data-ln="${l.ln}">
+      <span class="ln">${l.ln}</span>
+      <span class="src">${l.code.replace(/&/g,"&amp;").replace(/</g,"&lt;")}</span>
+      <span class="time-pill">${state.heatmap ? t : ""}</span>
+      <span class="heat-bar">${state.heatmap ? `<div class="heat-fill" style="width:${barW}%;background:${barC}"></div>` : ""}</span>
+    </div>`;
+  }).join("");
+
+  codeView.querySelectorAll(".code-line").forEach(el => {
+    el.addEventListener("click", () => {
+      codeView.focus();
+      const ln = Number(el.dataset.ln);
+      const idx = data.steps.findIndex(s => s.ln === ln);
+      if (idx >= 0) { state.stepIdx = idx; render(); }
+    });
+  });
+
+  // Call stack
+  document.getElementById("callStack").innerHTML =
+    `<strong style="color:var(--muted);margin-right:4px;">Call Stack:</strong>` +
+    step.stack.map((f, i) => `<span class="frame ${i === step.stack.length - 1 ? "top" : ""}">${f}</span>`).join("<span>→</span>");
+
+  // Explanation card
+  document.getElementById("expTitle").textContent = step.title;
+  document.getElementById("expBadge").textContent = `Step ${state.stepIdx + 1} / ${data.steps.length} · Line ${step.ln}`;
+  document.getElementById("expBody").textContent = step.body;
+  document.getElementById("expOpt").innerHTML = `<strong>Optimization Tip:</strong> ${step.opt}`;
+
+  // KPIs
+  document.getElementById("kStep").textContent = step.cost;
+  document.getElementById("kTotal").textContent = fmtTime(step.cum);
+
+  // Meters
+  const [mc, mm, md, mi] = step.meters;
+  document.getElementById("mCpuTxt").textContent = mc + "%";
+  document.getElementById("mCpuBar").style.width = mc + "%";
+  document.getElementById("mMemTxt").textContent = mm + "%";
+  document.getElementById("mMemBar").style.width = mm + "%";
+  document.getElementById("mDiskTxt").textContent = md + "%";
+  document.getElementById("mDiskBar").style.width = md + "%";
+  document.getElementById("mIoTxt").textContent = mi + "%";
+  document.getElementById("mIoBar").style.width = mi + "%";
+
+  // Motherboard highlights
+  document.querySelectorAll(".hw-box").forEach(el => {
+    el.classList.remove("active-cpu","active-mem","active-disk","active-io");
+  });
+  document.querySelectorAll(".bus").forEach(el => {
+    el.classList.remove("active-cpu","active-mem","active-disk","active-io");
+  });
+  const actCls = "active-" + step.kind;
+  step.hw.forEach(id => { const el = document.getElementById(id); if (el) el.classList.add(actCls); });
+  step.bus.forEach(id => { const el = document.getElementById(id); if (el) el.classList.add(actCls); });
+
+  renderScale(step.scale);
+
+  // Buttons
+  document.getElementById("btnStepOut").disabled = step.stack.length <= 1;
+  document.getElementById("btnOptimize").textContent = state.opt ? "Show Unoptimized Code" : "Show Optimized Code";
+  document.getElementById("btnOptimize").classList.toggle("toggle-on", state.opt);
+  document.getElementById("btnHeatmap").textContent = `Heatmap: ${state.heatmap ? "ON" : "OFF"}`;
+  document.getElementById("btnHeatmap").classList.toggle("toggle-on", state.heatmap);
+}
+
+function stopPlay() {
+  if (state.timer) { clearInterval(state.timer); state.timer = null; }
+  document.getElementById("btnPlay").textContent = "▶ Auto-Play";
+}
+
+function stepBack() {
+  const steps = activeData().steps;
+  state.stepIdx = (state.stepIdx - 1 + steps.length) % steps.length;
+  render();
+}
+
+function stepIn() {
+  const steps = activeData().steps;
+  state.stepIdx = (state.stepIdx + 1) % steps.length;
+  render();
+}
+
+function stepOver() {
+  const steps = activeData().steps;
+  const curDepth = steps[state.stepIdx].stack.length;
+  for (let i = state.stepIdx + 1; i < steps.length; i++) {
+    if (steps[i].stack.length <= curDepth) { state.stepIdx = i; render(); return; }
+  }
+  state.stepIdx = 0;
+  render();
+}
+
+function stepOut() {
+  const steps = activeData().steps;
+  const curDepth = steps[state.stepIdx].stack.length;
+  if (curDepth <= 1) return;
+  for (let i = state.stepIdx + 1; i < steps.length; i++) {
+    if (steps[i].stack.length < curDepth) { state.stepIdx = i; render(); return; }
+  }
+  state.stepIdx = 0;
+  render();
+}
+
+// Keyboard shortcuts (active after clicking inside code panel, or anywhere outside inputs)
+document.addEventListener("keydown", (e) => {
+  const tag = (document.activeElement && document.activeElement.tagName) || "";
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+  if (e.key === "ArrowDown") {
+    e.preventDefault();
+    stopPlay();
+    stepIn();
+  } else if (e.key === "ArrowUp") {
+    e.preventDefault();
+    stopPlay();
+    stepBack();
+  } else if (e.key === " ") {
+    e.preventDefault();
+    document.getElementById("btnPlay").click();
+  } else if (e.key.toLowerCase() === "o") {
+    stopPlay();
+    state.opt = !state.opt;
+    state.stepIdx = 0;
+    render();
+  } else if (e.key.toLowerCase() === "h") {
+    state.heatmap = !state.heatmap;
+    render();
+  }
+});
+
+// Wire controls
+document.querySelectorAll(".tab").forEach(btn => {
+  btn.addEventListener("click", () => {
+    stopPlay();
+    document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    state.scn = btn.dataset.scn;
+    state.stepIdx = 0;
+    render();
+  });
+});
+document.getElementById("btnReset").addEventListener("click", () => { stopPlay(); state.stepIdx = 0; render(); });
+document.getElementById("btnStepIn").addEventListener("click", () => { stopPlay(); stepIn(); });
+document.getElementById("btnStepOver").addEventListener("click", () => { stopPlay(); stepOver(); });
+document.getElementById("btnStepOut").addEventListener("click", () => { stopPlay(); stepOut(); });
+document.getElementById("btnPlay").addEventListener("click", () => {
+  if (state.timer) { stopPlay(); return; }
+  const delay = Number(document.getElementById("speedRange").value);
+  document.getElementById("btnPlay").textContent = "⏸ Pause";
+  state.timer = setInterval(stepIn, delay);
+});
+document.getElementById("btnHeatmap").addEventListener("click", () => { state.heatmap = !state.heatmap; render(); });
+document.getElementById("btnOptimize").addEventListener("click", () => { stopPlay(); state.opt = !state.opt; state.stepIdx = 0; render(); });
+
+// Clickable motherboard tooltips
+document.querySelectorAll(".hw-box").forEach(el => {
+  el.addEventListener("click", () => {
+    const [title, desc] = (el.dataset.info || "|").split("|");
+    document.getElementById("hwTooltip").innerHTML = `<strong>${title}:</strong> ${desc}`;
+  });
+});
+
+// Theme toggle (persisted)
+const savedTheme = localStorage.getItem("cprof_theme") || "light";
+document.documentElement.setAttribute("data-theme", savedTheme);
+document.getElementById("btnTheme").addEventListener("click", () => {
+  const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+  document.documentElement.setAttribute("data-theme", next);
+  localStorage.setItem("cprof_theme", next);
+});
+
+render();
+</script>
+</body>
+</html>
