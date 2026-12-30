@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Interactive Golang Profiling Tutorial</title>
+<style>
+:root{--bg:#f1f5f9;--surface:#fff;--text:#0f172a;--muted:#475569;--accent:#0891b2;--soft:#cffafe;--border:#cbd5e1;--code:#0f172a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,sans-serif}.top{position:sticky;top:0;z-index:2;background:var(--surface);border-bottom:1px solid var(--border);padding:14px 22px}.top h1{margin:0;font-size:1.35rem}.top p{margin:4px 0 0;color:var(--muted)}.wrap{max-width:1180px;margin:auto;padding:18px}.tabs{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px}.tab{border:1px solid var(--border);background:var(--surface);padding:8px 12px;border-radius:8px;cursor:pointer;font-weight:700}.tab.active{background:var(--accent);color:white;border-color:var(--accent)}.panel{display:none;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:18px;box-shadow:0 2px 8px #0f172a12}.panel.active{display:block}.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.card{border:1px solid var(--border);border-radius:10px;padding:14px;background:#f8fafc}.card h3{margin-top:0}.cmd{background:var(--code);color:#e2e8f0;border-radius:8px;padding:11px;overflow:auto;white-space:pre;font:13px/1.45 ui-monospace,monospace}.hot{border-left:4px solid #ef4444;padding:10px;background:#fee2e2;border-radius:6px}.tip{border-left:4px solid #059669;padding:10px;background:#d1fae5;border-radius:6px}.warn{border-left:4px solid #d97706;padding:10px;background:#fef3c7;border-radius:6px}.flow{display:flex;gap:7px;flex-wrap:wrap;align-items:center}.step{padding:7px 10px;border-radius:8px;background:var(--soft);border:1px solid #67e8f9;font-weight:700}.arrow{color:var(--muted)}table{border-collapse:collapse;width:100%}th,td{border:1px solid var(--border);padding:8px;text-align:left}code{font-family:ui-monospace,monospace;background:#e2e8f0;padding:1px 4px;border-radius:4px}.footer{color:var(--muted);padding:18px;text-align:center}@media(max-width:760px){.grid{grid-template-columns:1fr}.wrap{padding:10px}}
+</style>
+</head>
+<body>
+<header class="top"><h1>Interactive Golang Profiling Tutorial</h1><p>CPU, heap, allocation, goroutine, mutex, block, and execution-trace profiling with Go's built-in pprof ecosystem.</p></header>
+<main class="wrap">
+<div class="tabs">
+<button class="tab active" data-panel="start">1. Start Here</button><button class="tab" data-panel="cpu">2. CPU / pprof</button><button class="tab" data-panel="heap">3. Heap / Allocations</button><button class="tab" data-panel="goroutine">4. Goroutines / Blocking</button><button class="tab" data-panel="bench">5. Benchmarks</button><button class="tab" data-panel="trace">6. Trace / Workflow</button>
+</div>
+
+<section class="panel active" id="start">
+<h2>Start with the built-in profiler</h2>
+<div class="warn">Go profiling is sampling-based. Short benchmarks and very fast functions may not produce enough samples. Run the workload long enough and repeat measurements. Use <code>-count</code> and stable input.</div>
+<div class="grid">
+<div class="card"><h3>pprof profile map</h3><table><tr><th>Question</th><th>Profile</th></tr><tr><td>Where is CPU time spent?</td><td><code>profile</code></td></tr><tr><td>What heap is live?</td><td><code>heap</code></td></tr><tr><td>Which calls allocate?</td><td><code>allocs</code></td></tr><tr><td>Why are goroutines blocked?</td><td><code>goroutine</code></td></tr><tr><td>Why is lock contention slow?</td><td><code>mutex</code></td></tr><tr><td>Where does blocking happen?</td><td><code>block</code></td></tr></table></div>
+<div class="card"><h3>Enable HTTP pprof</h3><div class="cmd">import _ "net/http/pprof"
+
+go func() {
+    log.Println(http.ListenAndServe(
+        "localhost:6060", nil))
+}()
+
+// Browser:
+// http://localhost:6060/debug/pprof/</div><p>Do not expose the pprof listener publicly. It can reveal internal details and create profiling overhead.</p></div>
+</div>
+<h3>Measurement workflow</h3><div class="flow"><span class="step">Reproduce</span><span class="arrow">→</span><span class="step">Baseline</span><span class="arrow">→</span><span class="step">Profile</span><span class="arrow">→</span><span class="step">Identify hotspot</span><span class="arrow">→</span><span class="step">Change one thing</span><span class="arrow">→</span><span class="step">Re-measure</span></div>
+</section>
+
+<section class="panel" id="cpu">
+<h2>CPU profiling: 30-second profile</h2>
+<div class="grid"><div class="card"><h3>HTTP endpoint</h3><div class="cmd">go tool pprof \
+  http://localhost:6060/debug/pprof/profile?seconds=30</div><p>Run realistic workload while the 30-second CPU profile records. Then use <code>top</code>, <code>list</code>, and <code>web</code>.</p></div><div class="card"><h3>Interactive pprof commands</h3><div class="cmd">go tool pprof cpu.pprof
+(pprof) top
+(pprof) list parse
+(pprof) web
+(pprof) peek parse</div><p><code>top</code> shows cumulative/self time. <code>list</code> annotates source lines. <code>web</code> opens a call graph if Graphviz is installed.</p></div></div>
+<h3>Compare before and after</h3><div class="cmd">go tool pprof -top -diff_base=before.pprof after.pprof</div><p>Diff profiles can reveal a regression, but make sure both profiles came from equivalent workloads and durations.</p>
+<div class="hot"><strong>CPU hotspot example:</strong> A JSON decoder called for every request, repeated regex compilation, or a function doing string conversion in a tight loop. Confirm with <code>top</code> and <code>list</code>; don't optimize from a function name alone.</div>
+<h3>Flame graph</h3><div class="cmd">go tool pprof -http=:8080 cpu.pprof
+# Open the Flame Graph view in the pprof web UI</div><p>The pprof web UI supports graph, top, source, and flame graph views. A wide frame means more sampled CPU time.</p>
+</section>
+
+<section class="panel" id="heap">
+<h2>Heap and allocation profiling</h2>
+<div class="grid"><div class="card"><h3>Live heap</h3><div class="cmd">go tool pprof \
+  http://localhost:6060/debug/pprof/heap
+
+(pprof) top
+(pprof) list makeRequest
+(pprof) sample_index=inuse_space
+(pprof) top</div><p>Heap profile defaults can show in-use objects. Switch sample indexes to compare <code>inuse_space</code>, <code>alloc_space</code>, and <code>alloc_objects</code>.</p></div><div class="card"><h3>Allocation profile</h3><div class="cmd">go tool pprof \
+  http://localhost:6060/debug/pprof/allocs
+
+(pprof) top -alloc_space
+(pprof) top -alloc_objects</div><p><code>allocs</code> is useful for allocation count and bytes over the profile lifetime. It is not the same as current live heap.</p></div></div>
+<h3>Go allocation traps</h3><div class="grid"><div class="card"><h3>Interface and escape analysis</h3><div class="cmd">go build -gcflags='-m' ./...
+go build -gcflags='-m=2' ./...</div><p>Escape analysis shows why values move to heap. Read the full compiler output; a single <code>escapes to heap</code> line may have a deeper cause.</p></div><div class="card"><h3>Repeated string/byte conversion</h3><div class="cmd">s := string(b) // allocation in many cases
+bytes := []byte(s) // allocation</div><p>Use APIs that accept <code>[]byte</code> or <code>string</code> directly when possible. Avoid conversions inside hot loops.</p></div></div>
+<div class="tip"><strong>Two allocation questions:</strong> "How much live heap remains?" and "How many allocations happen per request?" A low live heap can still have a huge allocation rate and CPU churn.</div>
+</section>
+
+<section class="panel" id="goroutine">
+<h2>Goroutines, mutexes, and blocking</h2>
+<div class="grid"><div class="card"><h3>Goroutine dump</h3><div class="cmd">go tool pprof \
+  http://localhost:6060/debug/pprof/goroutine
+
+(pprof) top
+(pprof) traces</div><p>Shows goroutine counts and stack traces. Compare before/after load to detect goroutine leaks or unexpected concurrency.</p></div><div class="card"><h3>Mutex contention</h3><div class="cmd">runtime.SetMutexProfileFraction(10)
+
+go tool pprof \
+  http://localhost:6060/debug/pprof/mutex</div><p>Enable mutex profiling first. A fraction of 10 records roughly 1 in 10 mutex contention events. Higher values add overhead.</p></div><div class="card"><h3>Blocking profile</h3><div class="cmd">runtime.SetBlockProfileRate(1)
+
+go tool pprof \
+  http://localhost:6060/debug/pprof/block</div><p><code>block</code> profiles blocking operations such as channel waits and select waits. A rate of 1 records every blocking event and can be expensive.</p></div><div class="card"><h3>Runtime metrics</h3><div class="cmd">curl http://localhost:6060/debug/vars
+
+GODEBUG=gctrace=1 go run .</div><p>Use runtime metrics and GC trace to understand GC frequency, pause behavior, and heap growth. GC trace is diagnostic noise in normal runs.</p></div></div>
+<div class="hot"><strong>Concurrency hotspot:</strong> A shared <code>sync.Mutex</code> protects a large critical section, or every request waits on one channel. Profile contention and then reduce lock scope, shard state, or redesign the queue.</div>
+</section>
+
+<section class="panel" id="bench">
+<h2>Benchmarking with <code>go test -bench</code></h2>
+<div class="grid"><div class="card"><h3>Benchmark function</h3><div class="cmd">func BenchmarkParse(b *testing.B) {
+    input := []byte(realisticInput)
+    b.ReportAllocs()
+    b.ResetTimer()
+    for i := 0; i &lt; b.N; i++ {
+        result := Parse(input)
+        runtime.KeepAlive(result)
+    }
+}</div><p>Keep setup outside the timed loop. <code>ReportAllocs</code> shows allocations/op. <code>KeepAlive</code> prevents compiler elimination.</p></div><div class="card"><h3>Run and compare</h3><div class="cmd">go test -run '^$' -bench . -benchmem \
+  -count=5 ./...
+
+go test -run '^$' -bench BenchmarkParse \
+  -benchmem -count=10 &gt; before.txt</div><p>Use <code>-count</code>, <code>-benchmem</code>, and enough iterations. Compare with <code>benchstat</code> for statistical confidence.</p></div></div>
+<h3>benchstat comparison</h3><div class="cmd">go install golang.org/x/perf/cmd/benchstat@latest
+benchstat before.txt after.txt</div><p><code>benchstat</code> reports median changes and uncertainty. It is more useful than comparing one run.</p>
+<div class="tip"><strong>Benchmark rule:</strong> Benchmark the production-shaped operation. A microbenchmark of <code>strconv.Itoa</code> is not a profile of a request handler. Include realistic input, output, locks, I/O, and concurrency.</div>
+</section>
+
+<section class="panel" id="trace">
+<h2>Execution trace and end-to-end workflow</h2>
+<div class="grid"><div class="card"><h3>Capture trace</h3><div class="cmd">go test -run '^$' -bench BenchmarkWork \
+  -trace trace.out
+
+go tool trace trace.out</div><p>Trace shows goroutine scheduling, GC, syscalls, network, and blocking over time. It is especially useful for concurrency and latency spikes.</p></div><div class="card"><h3>HTTP trace endpoint</h3><div class="cmd">curl -o trace.out \
+  'http://localhost:6060/debug/pprof/trace?seconds=5'
+
+go tool trace trace.out</div><p>Run realistic workload during the 5-second capture. Keep the trace duration short enough to inspect.</p></div></div>
+<h3>End-to-end checklist</h3><div class="grid"><div class="card"><h3>1. Baseline</h3><div class="cmd">go test -bench . -benchmem -count=5
+hyperfine --warmup 3 './my_app input'</div><p>Record time, allocation/op, output checksum, and p99 latency if applicable.</p></div><div class="card"><h3>2. CPU profile</h3><div class="cmd">go tool pprof profile.pprof
+(pprof) top
+(pprof) list hotFunction</div><p>Confirm CPU hotspots with source annotation.</p></div><div class="card"><h3>3. Heap profile</h3><div class="cmd">go tool pprof heap.pprof
+(pprof) top -inuse_space
+(pprof) top -alloc_space</div><p>Separate live heap from allocation churn.</p></div><div class="card"><h3>4. Change and verify</h3><p>Change one thing, rerun benchmark/profile, compare checksums, run tests, and inspect GC/lock behavior. Revert if the change does not improve the real workload.</p></div></div>
+<div class="warn"><strong>Production caution:</strong> CPU profiling and mutex/block profiling add overhead. Use short captures, low sampling rates, and a representative canary environment. Never expose pprof publicly.</div>
+</section>
+</main>
+<footer class="footer">Golang profiling tutorial · Standalone HTML · No external libraries required</footer>
+<script>
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tab,.panel').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.getElementById(b.dataset.panel).classList.add('active');}));
+</script>
+</body>
+</html>

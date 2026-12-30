@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Interactive Rust Profiling Tutorial</title>
+<style>
+:root{--bg:#f1f5f9;--surface:#fff;--text:#0f172a;--muted:#475569;--accent:#ea580c;--soft:#ffedd5;--border:#cbd5e1;--code:#0f172a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,sans-serif}.top{position:sticky;top:0;z-index:2;background:var(--surface);border-bottom:1px solid var(--border);padding:14px 22px}.top h1{margin:0;font-size:1.35rem}.top p{margin:4px 0 0;color:var(--muted)}.wrap{max-width:1180px;margin:auto;padding:18px}.tabs{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px}.tab{border:1px solid var(--border);background:var(--surface);padding:8px 12px;border-radius:8px;cursor:pointer;font-weight:700}.tab.active{background:var(--accent);color:white;border-color:var(--accent)}.panel{display:none;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:18px;box-shadow:0 2px 8px #0f172a12}.panel.active{display:block}.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.card{border:1px solid var(--border);border-radius:10px;padding:14px;background:#f8fafc}.card h3{margin-top:0}.cmd{background:var(--code);color:#e2e8f0;border-radius:8px;padding:11px;overflow:auto;white-space:pre;font:13px/1.45 ui-monospace,monospace}.hot{border-left:4px solid #ef4444;padding:10px;background:#fee2e2;border-radius:6px}.tip{border-left:4px solid #059669;padding:10px;background:#d1fae5;border-radius:6px}.warn{border-left:4px solid #d97706;padding:10px;background:#fef3c7;border-radius:6px}.flow{display:flex;gap:7px;flex-wrap:wrap;align-items:center}.step{padding:7px 10px;border-radius:8px;background:var(--soft);border:1px solid #fdba74;font-weight:700}.arrow{color:var(--muted)}table{border-collapse:collapse;width:100%}th,td{border:1px solid var(--border);padding:8px;text-align:left}code{font-family:ui-monospace,monospace;background:#e2e8f0;padding:1px 4px;border-radius:4px}.footer{color:var(--muted);padding:18px;text-align:center}@media(max-width:760px){.grid{grid-template-columns:1fr}.wrap{padding:10px}}
+</style>
+</head>
+<body>
+<header class="top"><h1>Interactive Rust Profiling Tutorial</h1><p>Release-mode CPU, allocation, memory, async, and I/O profiling — from first measurement to optimization.</p></header>
+<main class="wrap">
+<div class="tabs">
+<button class="tab active" data-panel="start">1. Start Here</button><button class="tab" data-panel="cpu">2. CPU / Flamegraph</button><button class="tab" data-panel="alloc">3. Allocations / Heap</button><button class="tab" data-panel="async">4. Async / Tokio</button><button class="tab" data-panel="bench">5. Benchmarks</button><button class="tab" data-panel="workflow">6. Workflow</button>
+</div>
+
+<section class="panel active" id="start">
+<h2>First rule: profile a release build</h2>
+<div class="warn">Debug builds include unoptimized code and debug checks. A debug-profile result may tell you more about compilation/debug overhead than real application behavior. Use <code>cargo build --release</code> and profile the release binary.</div>
+<div class="grid">
+<div class="card"><h3>Recommended tool map</h3><table><tr><th>Question</th><th>Tool</th></tr><tr><td>Where is CPU time spent?</td><td>perf + FlameGraph / samply / hotspot</td></tr><tr><td>Is an allocation hot?</td><td>Dhat / heaptrack / Valgrind Massif</td></tr><tr><td>Is the process leaking?</td><td>Valgrind Memcheck / heaptrack</td></tr><tr><td>Which function is slow?</td><td>cargo bench + Criterion / hyperfine</td></tr><tr><td>Why is async stalled?</td><td>tokio-console + tracing / perf</td></tr></table></div>
+<div class="card"><h3>Build profile</h3><div class="cmd">[profile.release]
+codegen-units = 1
+lto = "thin"
+debug = 1
+strip = false</div><p><code>debug = 1</code> keeps useful symbols without the full debug information cost. Keep symbols for profiler stack names; stripping can make reports unreadable.</p></div>
+</div>
+<h3>Measurement workflow</h3><div class="flow"><span class="step">Reproduce</span><span class="arrow">→</span><span class="step">Baseline</span><span class="arrow">→</span><span class="step">Profile</span><span class="arrow">→</span><span class="step">Identify hotspot</span><span class="arrow">→</span><span class="step">Change one thing</span><span class="arrow">→</span><span class="step">Re-measure</span></div>
+</section>
+
+<section class="panel" id="cpu">
+<h2>CPU profiling: Linux perf and flame graphs</h2>
+<div class="grid">
+<div class="card"><h3>Record a release binary</h3><div class="cmd">cargo build --release
+perf record -F 999 -g -- target/release/my_app
+perf report</div><p><code>-F 999</code> samples almost 1000 times/sec. <code>-g</code> records call stacks. Run under a workload that lasts several seconds.</p></div>
+<div class="card"><h3>Generate a flame graph</h3><div class="cmd">perf script | stackcollapse-perf.pl |
+  flamegraph.pl &gt; rust_cpu.svg</div><p>Use Brendan Gregg's FlameGraph scripts, or use <code>cargo flamegraph</code>. A wide flame graph frame means more sampled time; a tall stack means deeper call chains.</p></div>
+</div>
+<div class="hot"><strong>Hotspot example:</strong> A loop repeatedly parses a <code>&amp;str</code> with <code>split()</code>, allocates <code>String</code>s, or uses a hash map for tiny inputs. Profile before guessing. The compiler can inline and optimize many simple loops, especially in release mode.</div>
+<h3>Cross-platform alternatives</h3><div class="grid"><div class="card"><h3>samply</h3><div class="cmd">cargo install samply
+samply record target/release/my_app</div><p>Good Firefox Profiler UI, useful on Linux/macOS/Windows.</p></div><div class="card"><h3>hotspot</h3><p>GUI for Linux <code>perf.data</code>, with flame graphs, caller/callee views, and source annotations.</p></div></div>
+</section>
+
+<section class="panel" id="alloc">
+<h2>Allocation and heap profiling</h2>
+<div class="grid">
+<div class="card"><h3>Dhat: allocation hotspots</h3><div class="cmd"># Cargo.toml
+dhat = "0.8"
+
+# main.rs
+#[global_allocator]
+static ALLOCATOR: dhat::Alloc = dhat::Alloc;
+
+fn main() {
+    let _profiler = dhat::Profiler::new_heap();
+    // workload
+}</div><p>Run, open the generated <code>dhat-heap.json</code> in the Dhat viewer, and inspect allocation sites by total bytes and peak live bytes.</p></div>
+<div class="card"><h3>heaptrack / Valgrind</h3><div class="cmd">cargo build --release
+heaptrack target/release/my_app
+heaptrack_gui heaptrack.my_app.*.gz
+
+# or
+valgrind --tool=massif target/release/my_app
+ms_print massif.out.*</div><p>Heaptrack is good for allocation volume and live heap. Valgrind Massif shows heap growth over time.</p></div>
+</div>
+<h3>Common Rust allocation traps</h3><div class="grid"><div class="card"><h3>Unnecessary cloning</h3><div class="cmd">let s = input.to_string(); // allocates
+let c = s.clone();            // another allocation</div><p>Borrow with <code>&amp;str</code> or <code>&amp;String</code> when ownership is not required. Clone only when ownership is truly needed.</p></div><div class="card"><h3>Grow a Vec gradually</h3><div class="cmd">let mut v = Vec::new();
+for x in 0..100000 { v.push(x); }</div><p>Use <code>Vec::with_capacity(N)</code> if the final size is known. This avoids repeated growth and copies.</p></div></div>
+<div class="tip"><strong>Think in two dimensions:</strong> allocation count and bytes. A few huge allocations are different from millions of tiny allocations. A high allocation count can dominate CPU time even if peak memory is modest.</div>
+</section>
+
+<section class="panel" id="async">
+<h2>Async / Tokio profiling</h2>
+<div class="grid"><div class="card"><h3>tokio-console</h3><div class="cmd"># Enable tokio_unstable and console feature
+RUSTFLAGS="--cfg tokio_unstable" cargo run --release
+
+# separate terminal
+tokio-console</div><p>Shows task polls, busy durations, wakeups, and tasks that remain pending. It is a runtime/task inspector, not a CPU flame graph.</p></div><div class="card"><h3>tracing spans</h3><div class="cmd">tracing_subscriber::fmt()
+    .with_max_level(tracing::Level::INFO)
+    .init();
+
+#[tracing::instrument]
+async fn fetch(id: u64) { /* ... */ }</div><p>Add spans around I/O boundaries and slow operations. Export to a tracing/performance viewer for timeline analysis.</p></div></div>
+<div class="hot"><strong>Async hotspot:</strong> A CPU-heavy loop inside an async task blocks the executor thread. Move CPU work to <code>spawn_blocking</code> or a dedicated Rayon pool, or break the work into smaller chunks with <code>yield_now()</code> where appropriate.</div>
+<h3>Async profiling checklist</h3><ul><li>Are tasks polling too frequently or waking in a tight loop?</li><li>Is a synchronous filesystem, crypto, compression, or JSON operation blocking the executor?</li><li>Are many tasks waiting on the same mutex or channel?</li><li>Is backpressure actually applied, or are queues growing?</li><li>Are I/O requests serialized when they could be concurrent?</li></ul>
+</section>
+
+<section class="panel" id="bench">
+<h2>Microbenchmarks and command-line comparisons</h2>
+<div class="grid"><div class="card"><h3>Criterion benchmark</h3><div class="cmd">cargo bench
+
+// benches/parse.rs
+fn bench(c: &mut Criterion) {
+    c.bench_function("parse", |b| {
+        b.iter(|| parse(black_box(&input)))
+    });
+}</div><p>Criterion reports statistics and detects regressions. Keep input generation outside the measured closure.</p></div><div class="card"><h3>hyperfine: whole command</h3><div class="cmd">hyperfine --warmup 3 \
+  './target/release/app old-input' \
+  './target/release/app new-input'</div><p>Use for process-level comparisons, startup time, and real CLI workloads. Pin CPU frequency where possible and run enough repetitions.</p></div></div>
+<div class="tip"><strong>Benchmark rule:</strong> A benchmark is useful only when it resembles the real workload. Include realistic input size, parsing, I/O, concurrency, and output behavior. Avoid optimizing a synthetic hot loop that never dominates production.</div>
+</section>
+
+<section class="panel" id="workflow">
+<h2>End-to-end optimization workflow</h2>
+<div class="grid"><div class="card"><h3>1. Establish a baseline</h3><div class="cmd">cargo build --release
+hyperfine --warmup 3 './target/release/my_app input'</div><p>Record time, output checksum, and resource behavior.</p></div><div class="card"><h3>2. Profile CPU</h3><div class="cmd">perf record -F 999 -g -- target/release/my_app
+perf report</div><p>Find the widest/self time frames. Confirm they correspond to real workload, not profiler startup.</p></div><div class="card"><h3>3. Profile heap</h3><div class="cmd">heaptrack target/release/my_app
+heaptrack_gui heaptrack.*.gz</div><p>Look for allocation sites with high temporary bytes and high allocation count.</p></div><div class="card"><h3>4. Change one thing</h3><p>Examples: preallocate, borrow instead of clone, replace repeated parsing, make a hot branch predictable, or move blocking work off the async executor.</p></div></div>
+<h3>Verify correctness and speed</h3><div class="cmd">cargo test --release
+hyperfine --warmup 3 './target/release/my_app input'
+sha256sum output-before output-after</div><p>Compare output checksums and run tests. A faster wrong answer is not an optimization.</p>
+</section>
+</main>
+<footer class="footer">Rust profiling tutorial · Standalone HTML · No external libraries required</footer>
+<script>
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tab,.panel').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.getElementById(b.dataset.panel).classList.add('active');}));
+</script>
+</body>
+</html>
