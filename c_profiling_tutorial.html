@@ -156,32 +156,47 @@
     margin: 0 auto;
   }
   .tab {
-    padding: 7px 12px;
+    padding: 8px 14px;
     border-radius: 8px 8px 0 0;
     border: 1px solid var(--border);
-    border-bottom: none;
+    border-bottom: 2px solid transparent;
     background: var(--surface-2);
     color: var(--muted);
-    font-weight: 700;
-    font-size: 0.82rem;
+    font-weight: 650;
+    font-size: 0.84rem;
     cursor: pointer;
     display: flex;
     align-items: center;
-    gap: 6px;
-    transition: background 0.15s;
+    gap: 8px;
+    position: relative;
+    transition: all 0.15s ease;
   }
-  .tab.active {
+  .tab:hover:not(.active) {
     background: var(--surface);
     color: var(--text);
-    border-top: 3px solid var(--accent);
+  }
+  .tab.active {
+    background: var(--surface) !important;
+    color: var(--accent) !important;
+    font-weight: 800 !important;
+    border-top: 3px solid var(--accent) !important;
+    border-left: 1px solid var(--border) !important;
+    border-right: 1px solid var(--border) !important;
+    border-bottom: 2px solid var(--surface) !important;
+    box-shadow: 0 -2px 6px rgba(37, 99, 235, 0.12), inset 0 2px 0 var(--accent);
     margin-bottom: -1px;
-    z-index: 2;
+    z-index: 10;
+  }
+  [data-theme="dark"] .tab.active {
+    box-shadow: 0 -2px 10px rgba(96, 165, 250, 0.2), inset 0 2px 0 var(--accent);
   }
   .tab.eval-tab {
     border-color: #86efac;
   }
   .tab.eval-tab.active {
-    border-top-color: #16a34a;
+    border-top-color: #16a34a !important;
+    color: #16a34a !important;
+    box-shadow: 0 -2px 6px rgba(22, 163, 74, 0.15), inset 0 2px 0 #16a34a;
   }
   .dot { width: 9px; height: 9px; border-radius: 999px; display: inline-block; }
 
@@ -1709,6 +1724,16 @@ function activeData() {
   return scn[state.opt ? "opt" : "unopt"];
 }
 
+function updateTabSelection() {
+  const tabsEl = document.getElementById("tabs");
+  if (!tabsEl) return;
+  tabsEl.querySelectorAll(".tab").forEach(b => {
+    const isAct = b.dataset.id === state.scnId;
+    b.classList.toggle("active", isAct);
+    b.setAttribute("aria-selected", isAct ? "true" : "false");
+  });
+}
+
 function renderTabs() {
   const list = DATABASE[state.lang];
   const tabsEl = document.getElementById("tabs");
@@ -1716,16 +1741,18 @@ function renderTabs() {
     const isAct = s.id === state.scnId;
     const isQuiz = !!s.isQuiz;
     const dotColor = s.kind === "cpu" ? "var(--cpu)" : (s.kind === "mem" ? "var(--mem)" : (s.kind === "disk" ? "var(--disk)" : "var(--io)"));
-    return `<button class="tab ${isAct ? "active" : ""} ${isQuiz ? "eval-tab" : ""}" data-id="${s.id}" type="button">
+    return `<button class="tab ${isAct ? "active" : ""} ${isQuiz ? "eval-tab" : ""}" data-id="${s.id}" type="button" role="tab" aria-selected="${isAct ? "true" : "false"}">
       <span class="dot" style="background:${dotColor}"></span>${s.name}
     </button>`;
   }).join("");
 
   tabsEl.querySelectorAll(".tab").forEach(b => {
-    b.addEventListener("click", () => {
+    b.addEventListener("click", (e) => {
+      e.preventDefault();
       stopPlay();
       state.scnId = b.dataset.id;
       state.stepIdx = 0;
+      updateTabSelection();
       render();
     });
   });
