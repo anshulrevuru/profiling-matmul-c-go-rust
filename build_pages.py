@@ -1144,14 +1144,18 @@ const DATABASE = {
       heat: { 2:0, 3:1, 4:3, 5:1, 6:3, 8:0 },
       lineTime: { 2:"1 ns", 3:"2 ms", 4:"245 ms", 5:"18 ms", 6:"155 ms", 8:"80 µs" },
       steps: [
-        { ln: 3, stack:["main()"], cost:"2 ms", cum:2e6, hw:["hw-reg"], bus:[], kind:"cpu", scale:"reg",
-          meters:[20,5,0,0], title:"Loop 1 million times", body:"The loop counter itself is practically free.", opt:"Focus on what happens inside the loop body." },
+        { ln: 2, stack:["main()"], cost:"1 ns", cum:1, hw:["hw-reg"], bus:[], kind:"cpu", scale:"reg",
+          meters:[10,0,0,0], title:"Initialize `total` in a CPU register", body:"`long total = 0;` is stored directly in a CPU register (~0.3 ns). Zero RAM traffic.", opt:"Good: keeping accumulators in registers is as fast as hardware gets." },
+        { ln: 3, stack:["main()"], cost:"2 ms", cum:2e6, hw:["hw-reg","hw-cu"], bus:["bus-cpu-int"], kind:"cpu", scale:"reg",
+          meters:[25,5,0,0], title:"Loop 1 million times", body:"Increments `i` in a register and checks `i < 1000000` in Branch / CU. The loop itself is practically free.", opt:"Focus on what happens inside the loop body." },
         { ln: 4, stack:["main()","malloc(256B)"], cost:"245 ms", cum:247e6, hw:["hw-cpu","hw-ram","hw-l2"], bus:["bus-mem","bus-cpu-int"], kind:"mem", scale:"ram",
           meters:[55,95,0,0], title:"HOTSPOT: 1M calls to `malloc()`!", body:"Every call searches free-lists, updates allocator metadata, and may acquire internal thread locks — costing ~245 ns per call even when RAM is already available.", opt:"Fix: allocate one reusable buffer (or use a stack array) OUTSIDE the loop!" },
         { ln: 5, stack:["main()","fill_and_sum()"], cost:"18 ms", cum:265e6, hw:["hw-alu","hw-l1"], bus:["bus-cpu-int"], kind:"cpu", scale:"l1",
           meters:[60,25,0,0], title:"Actual useful math inside `fill_and_sum()`", body:"The real work takes only 18 ms — less than 5% of total runtime!", opt:"Profilers spot this immediately: allocator overhead dwarfing real work." },
         { ln: 6, stack:["main()","free()"], cost:"155 ms", cum:420e6, hw:["hw-cpu","hw-ram"], bus:["bus-mem"], kind:"mem", scale:"ram",
-          meters:[45,85,0,0], title:"HOTSPOT: 1M calls to `free()`!", body:"Coalescing and bookkeeping chunks back into the heap eats another 37% of runtime.", opt:"Reuse a single buffer or use an arena allocator for batch lifetimes." }
+          meters:[45,85,0,0], title:"HOTSPOT: 1M calls to `free()`!", body:"Coalescing and bookkeeping chunks back into the heap eats another 37% of runtime.", opt:"Reuse a single buffer or use an arena allocator for batch lifetimes." },
+        { ln: 8, stack:["main()","printf()"], cost:"80 µs", cum:420.08e6, hw:["hw-chipset","hw-io"], bus:["bus-chip","bus-io"], kind:"io", scale:"sys",
+          meters:[10,5,0,60], title:"Print final total once", body:"A single `printf()` after the loop finishes adds negligible overhead (~80 µs).", opt:"Always print summaries outside hot loops." }
       ]
     },
     opt: {
@@ -1170,10 +1174,16 @@ const DATABASE = {
       heat: { 2:0, 3:0, 4:0, 5:2, 7:0 },
       lineTime: { 2:"1 ns", 3:"1 ns", 4:"2 ms", 5:"16 ms", 7:"80 µs" },
       steps: [
-        { ln: 3, stack:["main()"], cost:"1 ns", cum:1, hw:["hw-l1","hw-reg"], bus:[], kind:"cpu", scale:"l1",
+        { ln: 2, stack:["main()"], cost:"1 ns", cum:1, hw:["hw-reg"], bus:[], kind:"cpu", scale:"reg",
+          meters:[10,0,0,0], title:"Initialize `total` in a CPU register", body:"Zero-cost register initialization.", opt:"Optimal." },
+        { ln: 3, stack:["main()"], cost:"1 ns", cum:2, hw:["hw-l1","hw-reg"], bus:[], kind:"cpu", scale:"l1",
           meters:[10,15,0,0], title:"Reserve 256 bytes ONCE on the stack", body:"Just moves the stack pointer by 256 bytes — zero allocator locks, zero metadata.", opt:"For larger buffers (>64 KiB), call `malloc()` once before the loop and `free()` once after." },
-        { ln: 5, stack:["main()","fill_and_sum()"], cost:"18 ms", cum:18e6, hw:["hw-alu","hw-l1"], bus:["bus-cpu-int"], kind:"cpu", scale:"l1",
-          meters:[90,20,0,0], title:"100% of time spent on real work!", body:"`tmp` stays hot in L1 cache on every iteration. Runtime drops from **420 ms → 18 ms (23× faster)**.", opt:"Zero heap fragmentation and deterministic speed." }
+        { ln: 4, stack:["main()"], cost:"2 ms", cum:2e6, hw:["hw-reg","hw-cu"], bus:["bus-cpu-int"], kind:"cpu", scale:"reg",
+          meters:[25,5,0,0], title:"Loop 1 million times", body:"Increments `i` in a register and checks `i < 1000000` in Branch / CU.", opt:"Predictable loop branch (almost 100% hit rate)." },
+        { ln: 5, stack:["main()","fill_and_sum()"], cost:"16 ms", cum:18e6, hw:["hw-alu","hw-l1"], bus:["bus-cpu-int"], kind:"cpu", scale:"l1",
+          meters:[90,20,0,0], title:"100% of time spent on real work!", body:"`tmp` stays hot in L1 cache on every iteration. Runtime drops from **420 ms → 18 ms (23× faster)**.", opt:"Zero heap fragmentation and deterministic speed." },
+        { ln: 7, stack:["main()","printf()"], cost:"80 µs", cum:18.08e6, hw:["hw-chipset","hw-io"], bus:["bus-chip","bus-io"], kind:"io", scale:"sys",
+          meters:[10,5,0,60], title:"Print final total once", body:"Single summary output at the end.", opt:"Clean and fast." }
       ]
     }
     },
