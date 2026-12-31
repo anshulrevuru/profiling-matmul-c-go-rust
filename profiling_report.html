@@ -443,6 +443,7 @@
       <a href="#unique-features">8. Unique Features</a>
       <a href="#extensions">9. Scope for Extension</a>
       <div class="nav-group-label">Prep</div>
+      <a href="#commandments">11. Points to Remember</a>
       <a href="#interview">10. Interview Q&amp;A (22)</a>
     </nav>
     <button class="theme-btn" id="themeToggle" type="button">Toggle Dark / Light</button>
@@ -933,6 +934,66 @@ for ii in (0..N step B):
         <li><strong>Algorithmic &amp; Kernel Upgrades:</strong> Compare hand-written tiling against <strong>OpenBLAS / Intel MKL</strong> (which achieve 100+ GFLOPS via micro-kernels, packing, and explicit AVX-512/AVX2 intrinsics), <strong>Strassen's algorithm</strong> (<code>O(N^2.807)</code>), or GPU execution (CUDA / WebGPU / Vulkan).</li>
         <li><strong>Statistical Benchmarking:</strong> Add warmup iterations, multiple trials, and report median + p95 + variance to eliminate OS scheduling noise and CPU thermal throttling.</li>
       </ol>
+    </section>
+
+    <!-- 11. TEN COMMANDMENTS OF HIGH-PERFORMANCE C -->
+    <section id="commandments">
+      <h2>11. Points to Remember: 10 Commandments of High-Performance C Coding</h2>
+      <p>Mastering C performance requires respecting hardware limits (CPU caches, pipelining, memory hierarchy, and system boundaries). Keep these 10 rules in mind for every performance-critical system:</p>
+      
+      <div style="display:grid; grid-template-columns: 1fr; gap: 16px; margin-top: 20px;">
+        
+        <div style="background:var(--card); border:1px solid var(--border); border-left:4px solid var(--accent); padding:16px; border-radius:8px;">
+          <h3 style="margin:0 0 6px 0; font-size:1.05rem; color:var(--accent);">1. Respect Spatial and Temporal Locality</h3>
+          <p style="margin:0; font-size:0.9rem; color:var(--text);">Access memory sequentially (stride-1) whenever possible. Hardware prefetchers load adjacent cache lines into L1/L2 automatically. Random memory access incurs a ~100× penalty waiting on DRAM.</p>
+        </div>
+
+        <div style="background:var(--card); border:1px solid var(--border); border-left:4px solid var(--accent); padding:16px; border-radius:8px;">
+          <h3 style="margin:0 0 6px 0; font-size:1.05rem; color:var(--accent);">2. Profile Before Optimizing (Never Guess)</h3>
+          <p style="margin:0; font-size:0.9rem; color:var(--text);">Human intuition is notoriously bad at predicting bottlenecks. Always use profilers (perf, samply, valgrind, pprof) to measure where cycles actually go before rewriting code.</p>
+        </div>
+
+        <div style="background:var(--card); border:1px solid var(--border); border-left:4px solid var(--accent); padding:16px; border-radius:8px;">
+          <h3 style="margin:0 0 6px 0; font-size:1.05rem; color:var(--accent);">3. Eliminate Unpredictable Branches in Hot Loops</h3>
+          <p style="margin:0; font-size:0.9rem; color:var(--text);">Branch mispredictions flush the CPU pipeline (~15–20 cycle penalty). Use branchless arithmetic masks or conditional moves (cmov) instead of unpredictable if/else statements in inner loops.</p>
+        </div>
+
+        <div style="background:var(--card); border:1px solid var(--border); border-left:4px solid var(--accent); padding:16px; border-radius:8px;">
+          <h3 style="margin:0 0 6px 0; font-size:1.05rem; color:var(--accent);">4. Tile and Block for CPU Caches</h3>
+          <p style="margin:0; font-size:0.9rem; color:var(--text);">When working with datasets larger than L2/L3 cache (like matrix multiplication), break matrices into blocks (e.g., 64×64) that fit entirely within L1/L2 cache to maximize reuse.</p>
+        </div>
+
+        <div style="background:var(--card); border:1px solid var(--border); border-left:4px solid var(--accent); padding:16px; border-radius:8px;">
+          <h3 style="margin:0 0 6px 0; font-size:1.05rem; color:var(--accent);">5. Buffer All I/O and System Calls</h3>
+          <p style="margin:0; font-size:0.9rem; color:var(--text);">System calls (read, write) trigger expensive User-to-Kernel mode switches (~1,000+ cycles). Always buffer file, console, and socket I/O in memory (e.g., 64 KiB chunks) to batch syscalls.</p>
+        </div>
+
+        <div style="background:var(--card); border:1px solid var(--border); border-left:4px solid var(--accent); padding:16px; border-radius:8px;">
+          <h3 style="margin:0 0 6px 0; font-size:1.05rem; color:var(--accent);">6. Avoid Heap Allocation Churn in Inner Loops</h3>
+          <p style="margin:0; font-size:0.9rem; color:var(--text);">Frequent malloc() and free() calls introduce allocator lock contention and fragmentation. Allocate buffers once on the stack or reuse a single pre-allocated pool.</p>
+        </div>
+
+        <div style="background:var(--card); border:1px solid var(--border); border-left:4px solid var(--accent); padding:16px; border-radius:8px;">
+          <h3 style="margin:0 0 6px 0; font-size:1.05rem; color:var(--accent);">7. Enable Auto-Vectorization with restrict and -O3 -march=native</h3>
+          <p style="margin:0; font-size:0.9rem; color:var(--text);">Help the compiler emit AVX2/AVX-512 SIMD instructions by using the restrict keyword to promise no pointer aliasing, keeping loops simple, and compiling with aggressive optimization flags.</p>
+        </div>
+
+        <div style="background:var(--card); border:1px solid var(--border); border-left:4px solid var(--accent); padding:16px; border-radius:8px;">
+          <h3 style="margin:0 0 6px 0; font-size:1.05rem; color:var(--accent);">8. Beware of Quadratic Rescans (O(N²))</h3>
+          <p style="margin:0; font-size:0.9rem; color:var(--text);">Operations like appending strings with strcat inside a loop rescan from byte 0 every time, turning linear operations into quadratic nightmares. Always track end pointers/cursors.</p>
+        </div>
+
+        <div style="background:var(--card); border:1px solid var(--border); border-left:4px solid var(--accent); padding:16px; border-radius:8px;">
+          <h3 style="margin:0 0 6px 0; font-size:1.05rem; color:var(--accent);">9. Prevent False Sharing in Multi-Threaded Code</h3>
+          <p style="margin:0; font-size:0.9rem; color:var(--text);">When multiple threads write to independent variables on the same 64-byte cache line, the line bounces between cores. Pad structures or align variables to 64-byte boundaries (alignas(64)).</p>
+        </div>
+
+        <div style="background:var(--card); border:1px solid var(--border); border-left:4px solid var(--accent); padding:16px; border-radius:8px;">
+          <h3 style="margin:0 0 6px 0; font-size:1.05rem; color:var(--accent);">10. Benchmark with Statistical Rigor</h3>
+          <p style="margin:0; font-size:0.9rem; color:var(--text);">Run multiple iterations, discard warmups, and report median and variance. Never trust a single benchmark run which could be skewed by OS background tasks or thermal throttling.</p>
+        </div>
+
+      </div>
     </section>
 
     <!-- 10. INTERVIEW Q&A -->
