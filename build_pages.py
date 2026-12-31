@@ -824,80 +824,84 @@ const DATABASE = {
       kind: "cpu",
       quiz: {
         hotLn: 10,
-        hw: ["cu", "alu"],
+        hw: ['cu', 'alu'],
         hint: "Look at the condition inside compute_step(). When data is random even/odd, which CPU unit guesses wrong?",
         explanation: "Line 10 does `if (x % 2 == 0)`. Unpredictable branches cause the Branch Predictor to mispredict 50% of the time, flushing the pipeline and wasting ~5-15 ns per iteration!",
         optTip: "Convert to branchless bitwise math or sort data so the branch becomes 100% predictable, enabling SIMD AVX2."
       },
       unopt: {
-        title: "cpu_branch_heavy.c (Unoptimized — branch mispredictions)",
-        totalLabel: "185 ms",
-        lines: [
-          { ln: 1, code: "int main(void) {" },
-          { ln: 2, code: "  double sum = 0.0;" },
-          { ln: 3, code: "  for (int i = 0; i < 10000000; i++) {" },
-          { ln: 4, code: "    sum += compute_step(data[i]);" },
-          { ln: 5, code: "  }" },
-          { ln: 6, code: "  printf(\"sum=%.2f\\n\", sum);" },
-          { ln: 7, code: "  return 0;" },
-          { ln: 8, code: "}" },
-          { ln: 9, code: "double compute_step(int x) {" },
-          { ln:10, code: "  if (x % 2 == 0) return x * 1.5;" },
-          { ln:11, code: "  return x * 0.5 + 3.0;" },
-          { ln:12, code: "}" }
-        ],
-        heat: { 2:0, 3:1, 4:2, 6:1, 10:3, 11:2 },
-        lineTime: { 2:"1 ns", 3:"15 ms", 4:"25 ms", 6:"80 µs", 10:"110 ms", 11:"35 ms" },
-        steps: [
-          { ln: 2, stack:["main()"], cost:"1 ns", cum:1, hw:["hw-reg"], bus:[], kind:"cpu", scale:"reg",
-            meters:[20,5,0,0], title:"Initialize accumulator in a CPU register",
-            body:"`sum = 0.0` lives directly inside a fast CPU register (~0.3 ns). Almost free!",
-            opt:"Good: local variables stay in registers rather than RAM." },
-          { ln: 3, stack:["main()"], cost:"15 ms", cum:15e6, hw:["hw-reg","hw-cu"], bus:["bus-cpu-int"], kind:"cpu", scale:"reg",
-            meters:[70,5,0,0], title:"Loop counter over 10 million iterations",
-            body:"Every iteration increments `i` and checks `i < 10000000`. Over 10M iterations, even tiny 1.5 ns steps add up to 15 ms.",
-            opt:"Compiler flags like `-O3` can unroll this loop to reduce counter overhead." },
-          { ln: 4, stack:["main()"], cost:"25 ms", cum:40e6, hw:["hw-cpu","hw-l1"], bus:["bus-cpu-int"], kind:"cpu", scale:"l1",
-            meters:[65,30,0,0], title:"Read data[i] from L1 cache and call helper",
-            body:"Sequential read hits L1 cache (~1 ns), then jumps to compute_step().",
-            opt:"Small helper functions can be marked static inline so the compiler avoids call/return overhead." },
-          { ln:10, stack:["main()","compute_step()"], cost:"110 ms", cum:150e6, hw:["hw-cu","hw-alu"], bus:["bus-cpu-int"], kind:"cpu", scale:"reg",
-            meters:[100,10,0,0], title:"HOTSPOT: Unpredictable `if (x % 2 == 0)` branch!",
-            body:"If data[i] is random even/odd, the CPU's Branch Predictor guesses wrong ~50% of the time! Every wrong guess throws away work in the CPU pipeline (~5–15 ns wasted per item).",
-            opt:"Fix: replace the if with branchless math or sort/partition data so branches stay predictable, and enable -O3 -march=native for SIMD." },
-          { ln:11, stack:["main()","compute_step()"], cost:"35 ms", cum:185e6, hw:["hw-alu","hw-reg"], bus:["bus-cpu-int"], kind:"cpu", scale:"reg",
-            meters:[90,5,0,0], title:"Floating-point multiply & add in ALU",
-            body:"Executes scalar multiply/add inside the ALU without SIMD vectorization.",
-            opt:"Without the branch, GCC vectorizes this loop with AVX2 FMA instructions (4× faster!)." },
-          { ln: 6, stack:["main()"], cost:"80 µs", cum:185.08e6, hw:["hw-chipset","hw-io"], bus:["bus-chip","bus-io"], kind:"io", scale:"sys",
-            meters:[10,5,0,65], title:"Print final summary once to console",
-            body:"One single printf() outside the loop barely affects total runtime.",
-            opt:"Great habit: print summaries once, never inside a hot loop." }
-        ]
-      },
-      opt: {
-        title: "cpu_branchless_simd.c (Optimized — branchless + -O3 -march=native)",
-        totalLabel: "18 ms (10.3× faster!)",
-        lines: [
-          { ln: 1, code: "int main(void) {" },
-          { ln: 2, code: "  double sum = 0.0;" },
-          { ln: 3, code: "  for (int i = 0; i < 10000000; i++) {" },
-          { ln: 4, code: "    int is_even = !(data[i] & 1);" },
-          { ln: 5, code: "    double m = is_even ? 1.5 : 0.5; // cmov / SIMD" },
-          { ln: 6, code: "    sum += data[i] * m + (!is_even) * 3.0;" },
-          { ln: 7, code: "  }" },
-          { ln: 8, code: "  printf(\"sum=%.2f\\n\", sum);" },
-          { ln: 9, code: "}" }
-        ],
-        heat: { 2:0, 3:1, 4:1, 5:1, 6:2, 8:0 },
-        lineTime: { 2:"1 ns", 3:"3 ms", 4:"3 ms", 5:"3 ms", 6:"9 ms", 8:"80 µs" },
-        steps: [
-          { ln: 4, stack:["main()"], cost:"3 ms", cum:3e6, hw:["hw-alu","hw-l1"], bus:["bus-cpu-int"], kind:"cpu", scale:"l1",
-            meters:[85,20,0,0], title:"Bitwise & 1 check (no branch!)", body:"Replaces modulo with bitwise op.", opt:"No pipeline flushes." },
-          { ln: 6, stack:["main()"], cost:"15 ms", cum:18e6, hw:["hw-alu","hw-reg"], bus:["bus-cpu-int"], kind:"cpu", scale:"reg",
-            meters:[98,15,0,0], title:"Vectorized SIMD FMA execution", body:"GCC emits AVX2 instructions processing 4 elements per cycle — cutting total runtime from 185 ms down to ~18 ms!", opt:"10.3× faster using the exact same CPU core." }
-        ]
-      }
+      title: "cpu_branch_heavy.c (Unoptimized — branch mispredictions)",
+      totalLabel: "185 ms",
+      lines: [
+        { ln: 1, code: "int main(void) {" },
+        { ln: 2, code: "  double sum = 0.0;" },
+        { ln: 3, code: "  for (int i = 0; i < 10000000; i++) {" },
+        { ln: 4, code: "    sum += compute_step(data[i]);" },
+        { ln: 5, code: "  }" },
+        { ln: 6, code: "  printf(\"sum=%.2f\\n\", sum);" },
+        { ln: 7, code: "  return 0;" },
+        { ln: 8, code: "}" },
+        { ln: 9, code: "double compute_step(int x) {" },
+        { ln:10, code: "  if (x % 2 == 0) return x * 1.5;" },
+        { ln:11, code: "  return x * 0.5 + 3.0;" },
+        { ln:12, code: "}" }
+      ],
+      heat: { 2:0, 3:1, 4:2, 6:1, 10:3, 11:2 },
+      lineTime: { 2:"1 ns", 3:"15 ms", 4:"25 ms", 6:"80 µs", 10:"110 ms", 11:"35 ms" },
+      steps: [
+        { ln: 2, stack:["main()"], cost:"1 ns", cum:1, hw:["hw-reg"], bus:[], kind:"cpu", scale:"reg",
+          meters:[20,5,0,0], title:"Initialize accumulator in a CPU register",
+          body:"`sum = 0.0` lives directly inside a fast CPU register (~0.3 ns). Almost free!",
+          opt:"Good: local variables stay in registers rather than RAM." },
+        { ln: 3, stack:["main()"], cost:"15 ms", cum:15e6, hw:["hw-reg","hw-cu"], bus:["bus-cpu-int"], kind:"cpu", scale:"reg",
+          meters:[70,5,0,0], title:"Loop counter over 10 million iterations",
+          body:"Every iteration increments `i` and checks `i < 10000000`. Over 10M iterations, even tiny 1.5 ns steps add up to 15 ms.",
+          opt:"Compiler flags like `-O3` can unroll this loop to reduce counter overhead." },
+        { ln: 4, stack:["main()"], cost:"25 ms", cum:40e6, hw:["hw-cpu","hw-l1"], bus:["bus-cpu-int"], kind:"cpu", scale:"l1",
+          meters:[65,30,0,0], title:"Read `data[i]` from L1 cache and call helper",
+          body:"Sequential read hits L1 cache (~1 ns), then jumps to `compute_step()`. Use Step-In to inspect inside!",
+          opt:"Small helper functions can be marked `static inline` so the compiler avoids call/return overhead." },
+        { ln:10, stack:["main()","compute_step()"], cost:"110 ms", cum:150e6, hw:["hw-cu","hw-alu"], bus:["bus-cpu-int"], kind:"cpu", scale:"reg",
+          meters:[100,10,0,0], title:"HOTSPOT: Unpredictable `if (x % 2 == 0)` branch!",
+          body:"If `data[i]` is random even/odd, the CPU's Branch Predictor guesses wrong ~50% of the time! Every wrong guess throws away work in the CPU pipeline (~5–15 ns wasted per item).",
+          opt:"Fix: replace the `if` with branchless math or sort/partition data so branches stay predictable, and enable `-O3 -march=native` for SIMD." },
+        { ln:11, stack:["main()","compute_step()"], cost:"35 ms", cum:185e6, hw:["hw-alu","hw-reg"], bus:["bus-cpu-int"], kind:"cpu", scale:"reg",
+          meters:[90,5,0,0], title:"Floating-point multiply & add in ALU",
+          body:"Executes scalar multiply/add inside the ALU. Because of the branch above, the compiler cannot pack 4 items together using SIMD (AVX2).",
+          opt:"Without the branch, GCC vectorizes this loop with AVX2 FMA instructions (4× faster!)." },
+        { ln: 6, stack:["main()"], cost:"80 µs", cum:185.08e6, hw:["hw-chipset","hw-io"], bus:["bus-chip","bus-io"], kind:"io", scale:"sys",
+          meters:[10,5,0,65], title:"Print final summary once to console",
+          body:"One single `printf()` outside the loop barely affects total runtime (0.04%).",
+          opt:"Great habit: print summaries once, never inside a 10M-iteration loop." }
+      ]
+    },
+    opt: {
+      title: "cpu_branchless_simd.c (Optimized — branchless + -O3 -march=native)",
+      totalLabel: "18 ms (10.3× faster!)",
+      lines: [
+        { ln: 1, code: "int main(void) {" },
+        { ln: 2, code: "  double sum = 0.0;" },
+        { ln: 3, code: "  for (int i = 0; i < 10000000; i++) {" },
+        { ln: 4, code: "    int is_even = !(data[i] & 1);" },
+        { ln: 5, code: "    double m = is_even ? 1.5 : 0.5; // cmov / SIMD" },
+        { ln: 6, code: "    sum += data[i] * m + (!is_even) * 3.0;" },
+        { ln: 7, code: "  }" },
+        { ln: 8, code: "  printf(\"sum=%.2f\\n\", sum);" },
+        { ln: 9, code: "}" }
+      ],
+      heat: { 2:0, 3:1, 4:1, 5:1, 6:2, 8:0 },
+      lineTime: { 2:"1 ns", 3:"3 ms", 4:"3 ms", 5:"3 ms", 6:"9 ms", 8:"80 µs" },
+      steps: [
+        { ln: 2, stack:["main()"], cost:"1 ns", cum:1, hw:["hw-reg"], bus:[], kind:"cpu", scale:"reg",
+          meters:[20,0,0,0], title:"Accumulator in register", body:"Same setup — zero overhead.", opt:"Keep hot scalars local." },
+        { ln: 4, stack:["main()"], cost:"3 ms", cum:3e6, hw:["hw-alu","hw-l1"], bus:["bus-cpu-int"], kind:"cpu", scale:"l1",
+          meters:[85,20,0,0], title:"Bitwise `& 1` check (no branch!)", body:"Replaces modulo `% 2` and unpredictable `if` with a single bitwise op.", opt:"No pipeline flushes because execution never jumps unpredictably." },
+        { ln: 6, stack:["main()"], cost:"15 ms", cum:18e6, hw:["hw-alu","hw-reg"], bus:["bus-cpu-int"], kind:"cpu", scale:"reg",
+          meters:[98,15,0,0], title:"Vectorized SIMD FMA execution", body:"With no branch, GCC emits AVX2 instructions processing 4 elements per cycle — cutting total runtime from 185 ms down to ~18 ms!", opt:"10.3× faster using the exact same CPU core." },
+        { ln: 8, stack:["main()"], cost:"80 µs", cum:18.08e6, hw:["hw-chipset","hw-io"], bus:["bus-chip","bus-io"], kind:"io", scale:"sys",
+          meters:[10,5,0,60], title:"Single final print", body:"Prints verified result once.", opt:"Always verify output matches the unoptimized checksum!" }
+      ]
+    }
     },
     {
       id: "mem",
@@ -905,58 +909,68 @@ const DATABASE = {
       kind: "mem",
       quiz: {
         hotLn: 6,
-        hw: ["ram", "l1", "alu"],
+        hw: ['ram', 'l1', 'alu'],
         hint: "Notice how matrix B is indexed in the inner k loop. In row-major layout, what happens when k changes?",
         explanation: "Line 6 does `sum += A[i*N+k] * B[k*N+j]`. In row-major memory, B[k*N+j] jumps 8,192 bytes on every single step, defeating 64-byte cache lines and causing continuous RAM stalls!",
         optTip: "Reorder loops to i-k-j or tile into 64×64 blocks (32 KiB) so active sub-matrices stay in fast L1/L2 cache."
       },
       unopt: {
-        title: "matmul_naive.c (Unoptimized — i-j-k cache misses)",
-        totalLabel: "7,621 ms (our actual C run!)",
-        lines: [
-          { ln: 1, code: "void matmul_naive(double *A, double *B, double *C, int N) {" },
-          { ln: 2, code: "  for (int i = 0; i < N; i++)" },
-          { ln: 3, code: "    for (int j = 0; j < N; j++) {" },
-          { ln: 4, code: "      double sum = 0.0;" },
-          { ln: 5, code: "      for (int k = 0; k < N; k++) {" },
-          { ln: 6, code: "        sum += A[i*N+k] * B[k*N+j]; // B jumps 8 KB!" },
-          { ln: 7, code: "      }" },
-          { ln: 8, code: "      C[i*N+j] = sum;" },
-          { ln: 9, code: "    }" },
-          { ln:10, code: "}" }
-        ],
-        heat: { 2:0, 3:1, 4:0, 5:1, 6:3, 8:1 },
-        lineTime: { 2:"1 ms", 3:"4 ms", 4:"1 ms", 5:"15 ms", 6:"7,590 ms", 8:"10 ms" },
-        steps: [
-          { ln: 6, stack:["main()","matmul_naive()"], cost:"7,590 ms", cum:7592e6, hw:["hw-ram","hw-l3","hw-l2","hw-l1","hw-alu"], bus:["bus-mem","bus-cpu-int"], kind:"mem", scale:"ram",
-            meters:[12,100,0,0], title:"HOTSPOT: Constant DRAM Cache Misses on B[k*N+j]!",
-            body:"Reading B column-by-column jumps 8,192 bytes per step. The CPU spends ~99% of time stalled waiting on RAM (~100 ns per miss)!",
-            opt:"Reorder loops to i-k-j or tile into 64×64 blocks (32 KiB each) so active tiles stay inside L1/L2 cache!" }
-        ]
-      },
-      opt: {
-        title: "matmul_tiled.c (Optimized — 64×64 L1/L2 cache tiles)",
-        totalLabel: "125 ms (61.1× faster — our actual C run!)",
-        lines: [
-          { ln: 1, code: "void matmul_tiled(double *A, double *B, double *C, int N, int BS) {" },
-          { ln: 2, code: "  for (int ii = 0; ii < N; ii += BS)" },
-          { ln: 3, code: "    for (int kk = 0; kk < N; kk += BS)" },
-          { ln: 4, code: "      for (int jj = 0; jj < N; jj += BS)" },
-          { ln: 5, code: "        for (int i = ii; i < min(ii+BS,N); i++)" },
-          { ln: 6, code: "          for (int k = kk; k < min(kk+BS,N); k++) {" },
-          { ln: 7, code: "            double aik = A[i*N+k];" },
-          { ln: 8, code: "            for (int j = jj; j < min(jj+BS,N); j++)" },
-          { ln: 9, code: "              C[i*N+j] += aik * B[k*N+j]; // L1 hit + SIMD!" },
-          { ln:10, code: "          }" },
-          { ln:11, code: "}" }
-        ],
-        heat: { 2:0, 3:0, 4:0, 5:1, 6:1, 7:1, 8:1, 9:2 },
-        lineTime: { 2:"<1 ms", 3:"<1 ms", 4:"<1 ms", 5:"2 ms", 6:"6 ms", 7:"5 ms", 8:"12 ms", 9:"100 ms" },
-        steps: [
-          { ln: 9, stack:["main()","matmul_tiled()"], cost:"119 ms", cum:124.68e6, hw:["hw-l1","hw-l2","hw-alu"], bus:["bus-cpu-int"], kind:"cpu", scale:"l1",
-            meters:[92,35,0,0], title:"L1/L2 Cache Hits + AVX2 SIMD!", body:"Sequential stride 1 accesses drops runtime from 7,621 ms → 125 ms (61.1× faster!)", opt:"Full vectorization." }
-        ]
-      }
+      title: "matmul_naive.c (Unoptimized — i-j-k cache misses)",
+      totalLabel: "7,621 ms (our actual C run!)",
+      lines: [
+        { ln: 1, code: "void matmul_naive(double *A, double *B, double *C, int N) {" },
+        { ln: 2, code: "  for (int i = 0; i < N; i++)" },
+        { ln: 3, code: "    for (int j = 0; j < N; j++) {" },
+        { ln: 4, code: "      double sum = 0.0;" },
+        { ln: 5, code: "      for (int k = 0; k < N; k++) {" },
+        { ln: 6, code: "        sum += A[i*N+k] * B[k*N+j]; // B jumps 8 KB!" },
+        { ln: 7, code: "      }" },
+        { ln: 8, code: "      C[i*N+j] = sum;" },
+        { ln: 9, code: "    }" },
+        { ln:10, code: "}" }
+      ],
+      heat: { 2:0, 3:1, 4:0, 5:1, 6:3, 8:1 },
+      lineTime: { 2:"1 ms", 3:"4 ms", 4:"1 ms", 5:"15 ms", 6:"7,590 ms", 8:"10 ms" },
+      steps: [
+        { ln: 2, stack:["main()","matmul_naive()"], cost:"1 ms", cum:1e6, hw:["hw-reg","hw-cu"], bus:["bus-cpu-int"], kind:"cpu", scale:"reg",
+          meters:[25,5,0,0], title:"Outer row loop `i`", body:"Walks each row of output matrix `C` (N=1024).", opt:"Outer loops run rarely — focus optimization on the innermost loop." },
+        { ln: 4, stack:["main()","matmul_naive()"], cost:"1 ms", cum:2e6, hw:["hw-reg"], bus:[], kind:"cpu", scale:"reg",
+          meters:[15,0,0,0], title:"Zero out accumulator", body:"`sum` lives in a register.", opt:"Already optimal." },
+        { ln: 6, stack:["main()","matmul_naive()"], cost:"7,590 ms", cum:7592e6, hw:["hw-ram","hw-l3","hw-l2","hw-l1","hw-alu"], bus:["bus-mem","bus-cpu-int"], kind:"mem", scale:"ram",
+          meters:[12,100,0,0], title:"HOTSPOT: Constant DRAM Cache Misses on `B[k*N+j]`!",
+          body:"Reading `B` column-by-column jumps `1024 × 8 = 8,192 bytes` on every step. The CPU fetches a 64-byte cache line, uses just 8 bytes, and throws the rest away. The CPU spends ~99% of time stalled waiting on RAM (~100 ns per miss)!",
+          opt:"Fix: reorder loops to `i-k-j` or tile into `64×64` blocks (32 KiB each) so active tiles stay inside L1/L2 cache!" },
+        { ln: 8, stack:["main()","matmul_naive()"], cost:"10 ms", cum:7621e6, hw:["hw-l1","hw-ram"], bus:["bus-mem"], kind:"mem", scale:"l1",
+          meters:[20,40,0,0], title:"Write result to `C[i*N+j]`", body:"Writes once per `(i, j)` pair — tiny fraction of total time.", opt:"Always verify with a checksum." }
+      ]
+    },
+    opt: {
+      title: "matmul_tiled.c (Optimized — 64×64 L1/L2 cache tiles)",
+      totalLabel: "125 ms (61.1× faster — our actual C run!)",
+      lines: [
+        { ln: 1, code: "void matmul_tiled(double *A, double *B, double *C, int N, int BS) {" },
+        { ln: 2, code: "  for (int ii = 0; ii < N; ii += BS)" },
+        { ln: 3, code: "    for (int kk = 0; kk < N; kk += BS)" },
+        { ln: 4, code: "      for (int jj = 0; jj < N; jj += BS)" },
+        { ln: 5, code: "        for (int i = ii; i < min(ii+BS,N); i++)" },
+        { ln: 6, code: "          for (int k = kk; k < min(kk+BS,N); k++) {" },
+        { ln: 7, code: "            double aik = A[i*N+k];" },
+        { ln: 8, code: "            for (int j = jj; j < min(jj+BS,N); j++)" },
+        { ln: 9, code: "              C[i*N+j] += aik * B[k*N+j]; // L1 hit + SIMD!" },
+        { ln:10, code: "          }" },
+        { ln:11, code: "}" }
+      ],
+      heat: { 2:0, 3:0, 4:0, 5:1, 6:1, 7:1, 8:1, 9:2 },
+      lineTime: { 2:"<1 ms", 3:"<1 ms", 4:"<1 ms", 5:"2 ms", 6:"6 ms", 7:"5 ms", 8:"12 ms", 9:"100 ms" },
+      steps: [
+        { ln: 2, stack:["main()","matmul_tiled()"], cost:"<1 ms", cum:0.5e6, hw:["hw-reg","hw-l2"], bus:[], kind:"cpu", scale:"reg",
+          meters:[20,10,0,0], title:"Partition matrices into 64×64 tiles", body:"Each tile is `64×64×8 = 32 KiB`, so active sub-blocks of A, B, and C fit comfortably inside fast L2 cache.", opt:"Sweep BS = 16, 32, 64, 128 to find your CPU's sweet spot." },
+        { ln: 7, stack:["main()","matmul_tiled()"], cost:"5 ms", cum:5.5e6, hw:["hw-reg","hw-l1"], bus:["bus-cpu-int"], kind:"cpu", scale:"l1",
+          meters:[45,25,0,0], title:"Hoist `aik` into a register", body:"Read once and reused across the entire tile row of `j`.", opt:"Loop-invariant scalar lets the compiler broadcast `aik` across a SIMD register." },
+        { ln: 9, stack:["main()","matmul_tiled()"], cost:"119 ms", cum:124.68e6, hw:["hw-l1","hw-l2","hw-alu"], bus:["bus-cpu-int"], kind:"cpu", scale:"l1",
+          meters:[92,35,0,0], title:"L1/L2 Cache Hits + AVX2 SIMD!", body:"Both `B` and `C` now walk sequentially (stride 1). DRAM stalls nearly vanish — runtime drops from **7,621 ms → 125 ms (61.1× faster!)**", opt:"Next level: add OpenMP multithreading across all cores." }
+      ]
+    }
     },
     {
       id: "disk",
@@ -964,55 +978,67 @@ const DATABASE = {
       kind: "disk",
       quiz: {
         hotLn: 5,
-        hw: ["chipset", "disk", "ram"],
+        hw: ['chipset', 'disk', 'ram'],
         hint: "How many bytes are requested per read() system call? How many times will the operating system be called?",
         explanation: "Lines 5 & 6 call read()/write() with 1 single byte! For a 10MB file, that triggers 10,000,000 user->kernel transitions, burning over 4 seconds purely in OS syscall overhead.",
         optTip: "Use a 32 KiB - 64 KiB buffer to cut system calls down from 10,000,000 to just ~160!"
       },
       unopt: {
-        title: "copy_unbuffered.c (Unoptimized — 1 byte per syscall!)",
-        totalLabel: "~4,200 ms for 10 MB file",
-        lines: [
-          { ln: 1, code: "int main(void) {" },
-          { ln: 2, code: "  int fd_in  = open(\"big.dat\", O_RDONLY);" },
-          { ln: 3, code: "  int fd_out = open(\"out.dat\", O_WRONLY|O_CREAT, 0644);" },
-          { ln: 4, code: "  char ch;" },
-          { ln: 5, code: "  while (read(fd_in, &ch, 1) == 1) { // 10M syscalls!" },
-          { ln: 6, code: "    write(fd_out, &ch, 1);           // 10M syscalls!" },
-          { ln: 7, code: "  }" },
-          { ln: 8, code: "  close(fd_in); close(fd_out);" },
-          { ln: 9, code: "}" }
-        ],
-        heat: { 2:1, 3:1, 5:3, 6:3, 8:1 },
-        lineTime: { 2:"150 µs", 3:"200 µs", 5:"2,050 ms", 6:"2,150 ms", 8:"100 µs" },
-        steps: [
-          { ln: 5, stack:["main()","syscall: read(1)"], cost:"2,050 ms", cum:2050e6, hw:["hw-chipset","hw-ram","hw-disk"], bus:["bus-chip","bus-disk","bus-mem"], kind:"disk", scale:"sys",
-            meters:[35,20,100,0], title:"HOTSPOT: 10 million tiny read() syscalls!",
-            body:"Reading 1 byte at a time crosses the user→kernel wall 10 million times (~200–500 ns each).",
-            opt:"Read in large chunks (64 KiB) — drops syscalls from 10,000,000 to just 160!" }
-        ]
-      },
-      opt: {
-        title: "copy_buffered.c (Optimized — 64 KiB chunk buffer)",
-        totalLabel: "~12 ms for 10 MB file (350× faster!)",
-        lines: [
-          { ln: 1, code: "int main(void) {" },
-          { ln: 2, code: "  int fd_in  = open(\"big.dat\", O_RDONLY);" },
-          { ln: 3, code: "  int fd_out = open(\"out.dat\", O_WRONLY|O_CREAT, 0644);" },
-          { ln: 4, code: "  char buf[65536]; // 64 KiB buffer" },
-          { ln: 5, code: "  ssize_t n;" },
-          { ln: 6, code: "  while ((n = read(fd_in, buf, sizeof(buf))) > 0)" },
-          { ln: 7, code: "    write(fd_out, buf, n); // only ~160 syscalls!" },
-          { ln: 8, code: "  close(fd_in); close(fd_out);" },
-          { ln: 9, code: "}" }
-        ],
-        heat: { 2:1, 3:1, 4:0, 6:2, 7:2, 8:0 },
-        lineTime: { 2:"150 µs", 3:"200 µs", 4:"10 ns", 6:"5.5 ms", 7:"6.1 ms", 8:"100 µs" },
-        steps: [
-          { ln: 6, stack:["main()","syscall: read(64K)"], cost:"5.5 ms", cum:5.5e6, hw:["hw-disk","hw-ram","hw-chipset"], bus:["bus-disk","bus-mem","bus-chip"], kind:"disk", scale:"ssd",
-            meters:[10,45,75,0], title:"Only ~160 read() syscalls instead of 10M!", body:"Limited purely by NVMe SSD/RAM bandwidth instead of syscall overhead.", opt:"350× faster with 2 lines changed!" }
-        ]
-      }
+      title: "copy_unbuffered.c (Unoptimized — 1 byte per syscall!)",
+      totalLabel: "~4,200 ms for 10 MB file",
+      lines: [
+        { ln: 1, code: "int main(void) {" },
+        { ln: 2, code: "  int fd_in  = open(\"big.dat\", O_RDONLY);" },
+        { ln: 3, code: "  int fd_out = open(\"out.dat\", O_WRONLY|O_CREAT, 0644);" },
+        { ln: 4, code: "  char ch;" },
+        { ln: 5, code: "  while (read(fd_in, &ch, 1) == 1) { // 10M syscalls!" },
+        { ln: 6, code: "    write(fd_out, &ch, 1);           // 10M syscalls!" },
+        { ln: 7, code: "  }" },
+        { ln: 8, code: "  close(fd_in); close(fd_out);" },
+        { ln: 9, code: "}" }
+      ],
+      heat: { 2:1, 3:1, 5:3, 6:3, 8:1 },
+      lineTime: { 2:"150 µs", 3:"200 µs", 5:"2,050 ms", 6:"2,150 ms", 8:"100 µs" },
+      steps: [
+        { ln: 2, stack:["main()","open()"], cost:"150 µs", cum:1.5e5, hw:["hw-chipset","hw-disk"], bus:["bus-chip","bus-disk"], kind:"disk", scale:"ssd",
+          meters:[5,10,60,0], title:"Open input file on SSD", body:"OS looks up file metadata on disk (~100–150 µs on NVMe SSD; ~10 ms on spinning HDD).", opt:"Opening once outside loops is great." },
+        { ln: 5, stack:["main()","syscall: read(1)"], cost:"2,050 ms", cum:2050e6, hw:["hw-chipset","hw-ram","hw-disk"], bus:["bus-chip","bus-disk","bus-mem"], kind:"disk", scale:"sys",
+          meters:[35,20,100,0], title:"HOTSPOT: 10 million tiny `read()` syscalls!",
+          body:"Reading 1 byte at a time crosses the user→kernel wall **10 million times**. Each syscall costs ~200–500 ns just in context switching, even when data is already in the OS Page Cache!",
+          opt:"Fix: read in large chunks (e.g., 64 KiB buffer) — drops syscalls from 10,000,000 down to just 160!" },
+        { ln: 6, stack:["main()","syscall: write(1)"], cost:"2,150 ms", cum:4200e6, hw:["hw-chipset","hw-ram","hw-disk"], bus:["bus-chip","bus-disk","bus-mem"], kind:"disk", scale:"ssd",
+          meters:[30,20,100,0], title:"HOTSPOT: 10 million tiny `write()` syscalls!",
+          body:"Writes 1 byte per OS call. Huge kernel overhead and sluggish disk flushing.",
+          opt:"Use `fread`/`fwrite` (buffered stdio) or a 64 KiB `buf[]` with `read()`/`write()`." },
+        { ln: 8, stack:["main()","close()"], cost:"100 µs", cum:4200.1e6, hw:["hw-chipset","hw-disk"], bus:["bus-chip","bus-disk"], kind:"disk", scale:"ssd",
+          meters:[5,5,30,0], title:"Close file descriptors", body:"Releases OS handles cleanly.", opt:"Always close files (and check return errors)." }
+      ]
+    },
+    opt: {
+      title: "copy_buffered.c (Optimized — 64 KiB chunk buffer)",
+      totalLabel: "~12 ms for 10 MB file (350× faster!)",
+      lines: [
+        { ln: 1, code: "int main(void) {" },
+        { ln: 2, code: "  int fd_in  = open(\"big.dat\", O_RDONLY);" },
+        { ln: 3, code: "  int fd_out = open(\"out.dat\", O_WRONLY|O_CREAT, 0644);" },
+        { ln: 4, code: "  char buf[65536]; // 64 KiB buffer (fits in L1/L2!)" },
+        { ln: 5, code: "  ssize_t n;" },
+        { ln: 6, code: "  while ((n = read(fd_in, buf, sizeof(buf))) > 0)" },
+        { ln: 7, code: "    write(fd_out, buf, n); // only ~160 syscalls!" },
+        { ln: 8, code: "  close(fd_in); close(fd_out);" },
+        { ln: 9, code: "}" }
+      ],
+      heat: { 2:1, 3:1, 4:0, 6:2, 7:2, 8:0 },
+      lineTime: { 2:"150 µs", 3:"200 µs", 4:"10 ns", 6:"5.5 ms", 7:"6.1 ms", 8:"100 µs" },
+      steps: [
+        { ln: 4, stack:["main()"], cost:"10 ns", cum:10, hw:["hw-l1","hw-l2","hw-ram"], bus:["bus-mem"], kind:"mem", scale:"l2",
+          meters:[5,35,0,0], title:"Allocate 64 KiB buffer on stack", body:"Stays hot inside L2 cache while moving big chunks.", opt:"32–64 KiB is usually the sweet spot for disk I/O." },
+        { ln: 6, stack:["main()","syscall: read(64K)"], cost:"5.5 ms", cum:5.5e6, hw:["hw-disk","hw-ram","hw-chipset"], bus:["bus-disk","bus-mem","bus-chip"], kind:"disk", scale:"ssd",
+          meters:[10,45,75,0], title:"Only ~160 `read()` syscalls instead of 10M!", body:"Now limited purely by real NVMe SSD/Page Cache bandwidth instead of syscall overhead.", opt:"350× faster with literally 2 lines changed!" },
+        { ln: 7, stack:["main()","syscall: write(64K)"], cost:"6.1 ms", cum:11.6e6, hw:["hw-disk","hw-ram","hw-chipset"], bus:["bus-disk","bus-mem","bus-chip"], kind:"disk", scale:"ssd",
+          meters:[10,45,75,0], title:"Bulk `write()` to OS page cache / SSD", body:"Kernel batches large contiguous writes smoothly to the NVMe controller.", opt:"For huge files, `sendfile()` / `mmap()` can skip extra user-space copies." }
+      ]
+    }
     },
     {
       id: "io",
@@ -1020,52 +1046,60 @@ const DATABASE = {
       kind: "io",
       quiz: {
         hotLn: 4,
-        hw: ["chipset", "io", "ram"],
+        hw: ['chipset', 'io', 'ram'],
         hint: "Flushing after every single line turns an in-memory buffer append into an immediate kernel/driver write.",
         explanation: "Line 4 calls `fflush(stdout)`. Forcing 100,000 terminal flushes burns 1.5 seconds in driver transitions instead of batching.",
         optTip: "Use `setvbuf(stdout, buf, _IOFBF, 65536)` to buffer output and flush once at the end!"
       },
       unopt: {
-        title: "log_per_line.c (Unoptimized — flushing per item)",
-        totalLabel: "~1,800 ms for 100,000 log lines",
-        lines: [
-          { ln: 1, code: "int main(void) {" },
-          { ln: 2, code: "  for (int i = 0; i < 100000; i++) {" },
-          { ln: 3, code: "    printf(\"item=%d val=%d\\n\", i, i * 2);" },
-          { ln: 4, code: "    fflush(stdout); // forces immediate I/O!" },
-          { ln: 5, code: "  }" },
-          { ln: 6, code: "  return 0;" },
-          { ln: 7, code: "}" }
-        ],
-        heat: { 2:0, 3:2, 4:3 },
-        lineTime: { 2:"1 ms", 3:"240 ms", 4:"1,560 ms" },
-        steps: [
-          { ln: 4, stack:["main()","fflush() → write()"], cost:"1,560 ms", cum:1801e6, hw:["hw-chipset","hw-io","hw-ram"], bus:["bus-chip","bus-io","bus-mem"], kind:"io", scale:"net",
-            meters:[10,15,0,100], title:"HOTSPOT: 100,000 forced console/socket flushes!",
-            body:"`fflush()` immediately hands every line to the OS terminal/NIC driver. Total runtime hits 1.8 seconds.",
-            opt:"Batch output in memory and flush once every 64 KiB!" }
-        ]
-      },
-      opt: {
-        title: "log_batched.c (Optimized — batched output buffer)",
-        totalLabel: "~18 ms (100× faster!)",
-        lines: [
-          { ln: 1, code: "int main(void) {" },
-          { ln: 2, code: "  static char buf[65536];" },
-          { ln: 3, code: "  setvbuf(stdout, buf, _IOFBF, sizeof(buf));" },
-          { ln: 4, code: "  for (int i = 0; i < 100000; i++) {" },
-          { ln: 5, code: "    printf(\"item=%d val=%d\\n\", i, i * 2);" },
-          { ln: 6, code: "  }" },
-          { ln: 7, code: "  fflush(stdout); // flush ONCE at the end!" },
-          { ln: 8, code: "}" }
-        ],
-        heat: { 2:0, 3:0, 4:0, 5:2, 7:1 },
-        lineTime: { 2:"10 ns", 3:"50 ns", 4:"1 ms", 5:"16 ms", 7:"1 ms" },
-        steps: [
-          { ln: 5, stack:["main()","printf()"], cost:"16 ms", cum:16e6, hw:["hw-cpu","hw-l2","hw-ram"], bus:["bus-mem","bus-cpu-int"], kind:"cpu", scale:"l2",
-            meters:[65,35,0,10], title:"Append lines directly into RAM buffer", body:"Stays in fast user-space memory with almost zero kernel stalls (100× faster!).", opt:"Flush once at completion." }
-        ]
-      }
+      title: "log_per_line.c (Unoptimized — flushing per item)",
+      totalLabel: "~1,800 ms for 100,000 log lines",
+      lines: [
+        { ln: 1, code: "int main(void) {" },
+        { ln: 2, code: "  for (int i = 0; i < 100000; i++) {" },
+        { ln: 3, code: "    printf(\"item=%d val=%d\\n\", i, i * 2);" },
+        { ln: 4, code: "    fflush(stdout); // forces immediate I/O!" },
+        { ln: 5, code: "  }" },
+        { ln: 6, code: "  return 0;" },
+        { ln: 7, code: "}" }
+      ],
+      heat: { 2:0, 3:2, 4:3 },
+      lineTime: { 2:"1 ms", 3:"240 ms", 4:"1,560 ms" },
+      steps: [
+        { ln: 2, stack:["main()"], cost:"1 ms", cum:1e6, hw:["hw-reg"], bus:[], kind:"cpu", scale:"reg",
+          meters:[20,0,0,0], title:"Simple counter loop", body:"The loop math itself takes less than 1 ms total!", opt:"Never blame the loop before profiling." },
+        { ln: 3, stack:["main()","printf()"], cost:"240 ms", cum:241e6, hw:["hw-cpu","hw-ram"], bus:["bus-mem"], kind:"mem", scale:"ram",
+          meters:[40,35,0,25], title:"Format string into buffer", body:"Converts integers to ASCII text inside a RAM buffer (~2.4 µs/call).", opt:"Formatting is much cheaper than flushing I/O." },
+        { ln: 4, stack:["main()","fflush() → write()"], cost:"1,560 ms", cum:1801e6, hw:["hw-chipset","hw-io","hw-ram"], bus:["bus-chip","bus-io","bus-mem"], kind:"io", scale:"net",
+          meters:[10,15,0,100], title:"HOTSPOT: 100,000 forced console/socket flushes!",
+          body:"`fflush()` immediately hands every single line to the OS and terminal/NIC driver. If this were a network socket with 10 ms round-trip latency, 100k flushes would take **16 minutes**!",
+          opt:"Fix: build output in a batch buffer (or remove `fflush()` inside the loop) and flush once every 64 KiB!" }
+      ]
+    },
+    opt: {
+      title: "log_batched.c (Optimized — batched output buffer)",
+      totalLabel: "~18 ms (100× faster!)",
+      lines: [
+        { ln: 1, code: "int main(void) {" },
+        { ln: 2, code: "  static char buf[65536];" },
+        { ln: 3, code: "  setvbuf(stdout, buf, _IOFBF, sizeof(buf));" },
+        { ln: 4, code: "  for (int i = 0; i < 100000; i++) {" },
+        { ln: 5, code: "    printf(\"item=%d val=%d\\n\", i, i * 2);" },
+        { ln: 6, code: "  }" },
+        { ln: 7, code: "  fflush(stdout); // flush ONCE at the end!" },
+        { ln: 8, code: "}" }
+      ],
+      heat: { 2:0, 3:0, 4:0, 5:2, 7:1 },
+      lineTime: { 2:"10 ns", 3:"50 ns", 4:"1 ms", 5:"16 ms", 7:"1 ms" },
+      steps: [
+        { ln: 3, stack:["main()","setvbuf()"], cost:"50 ns", cum:50, hw:["hw-ram"], bus:["bus-mem"], kind:"mem", scale:"l2",
+          meters:[5,20,0,0], title:"Attach a 64 KiB full buffer (`_IOFBF`)", body:"Tells C's standard library: 'Wait until 64 KiB fills up before waking the OS/terminal.'", opt:"Full buffering turns thousands of tiny I/O waits into a handful of bulk sends." },
+        { ln: 5, stack:["main()","printf()"], cost:"16 ms", cum:16e6, hw:["hw-cpu","hw-l2","hw-ram"], bus:["bus-mem","bus-cpu-int"], kind:"cpu", scale:"l2",
+          meters:[65,35,0,10], title:"Append formatted lines straight into RAM buffer", body:"Stays in fast user-space memory with almost zero kernel/terminal stalls.", opt:"CPU does useful formatting work instead of waiting on devices." },
+        { ln: 7, stack:["main()","fflush() → write()"], cost:"1 ms", cum:18e6, hw:["hw-chipset","hw-io"], bus:["bus-chip","bus-io"], kind:"io", scale:"ssd",
+          meters:[10,10,0,50], title:"Single bulk flush at the end", body:"One smooth transfer to the console/NIC driver. Total time plunges from **1,800 ms → 18 ms (100× faster!)**", opt:"Same batching principle applies to databases, HTTP APIs, and logging pipelines." }
+      ]
+    }
     },
     {
       id: "alloc",
@@ -1073,52 +1107,60 @@ const DATABASE = {
       kind: "mem",
       quiz: {
         hotLn: 4,
-        hw: ["ram", "cpu"],
+        hw: ['ram', 'cpu'],
         hint: "Calling malloc() 1 million times inside a loop spends almost all runtime searching free-lists rather than doing work.",
         explanation: "Line 4 calls `malloc(64 * sizeof(int))` in every iteration. Allocator bookkeeping, free-list traversal, and metadata locking waste over 400 ms.",
         optTip: "Allocate the temporary buffer ONCE outside the loop (or on the stack), dropping runtime from 420 ms to 18 ms (23× faster)."
       },
       unopt: {
-        title: "malloc_churn.c (Unoptimized — 1M heap allocations)",
-        totalLabel: "~420 ms",
-        lines: [
-          { ln: 1, code: "int main(void) {" },
-          { ln: 2, code: "  long total = 0;" },
-          { ln: 3, code: "  for (int i = 0; i < 1000000; i++) {" },
-          { ln: 4, code: "    int *tmp = malloc(64 * sizeof(int)); // heap!" },
-          { ln: 5, code: "    fill_and_sum(tmp, &total);" },
-          { ln: 6, code: "    free(tmp); // returns chunk to allocator" },
-          { ln: 7, code: "  }" },
-          { ln: 8, code: "  printf(\"total=%ld\\n\", total);" },
-          { ln: 9, code: "}" }
-        ],
-        heat: { 2:0, 3:1, 4:3, 5:1, 6:3, 8:0 },
-        lineTime: { 2:"1 ns", 3:"2 ms", 4:"245 ms", 5:"18 ms", 6:"155 ms", 8:"80 µs" },
-        steps: [
-          { ln: 4, stack:["main()","malloc(256B)"], cost:"245 ms", cum:247e6, hw:["hw-cpu","hw-ram","hw-l2"], bus:["bus-mem","bus-cpu-int"], kind:"mem", scale:"ram",
-            meters:[55,95,0,0], title:"HOTSPOT: 1M calls to `malloc()`!", body:"Allocator free-list lookup and metadata lock eats 245 ms.", opt:"Allocate once before loop." }
-        ]
-      },
-      opt: {
-        title: "malloc_reused.c (Optimized — single buffer reused)",
-        totalLabel: "~18 ms (23× faster!)",
-        lines: [
-          { ln: 1, code: "int main(void) {" },
-          { ln: 2, code: "  long total = 0;" },
-          { ln: 3, code: "  int tmp[64]; // allocated ONCE on stack!" },
-          { ln: 4, code: "  for (int i = 0; i < 1000000; i++) {" },
-          { ln: 5, code: "    fill_and_sum(tmp, &total);" },
-          { ln: 6, code: "  }" },
-          { ln: 7, code: "  printf(\"total=%ld\\n\", total);" },
-          { ln: 8, code: "}" }
-        ],
-        heat: { 2:0, 3:0, 4:0, 5:2, 7:0 },
-        lineTime: { 2:"1 ns", 3:"1 ns", 4:"2 ms", 5:"16 ms", 7:"80 µs" },
-        steps: [
-          { ln: 5, stack:["main()","fill_and_sum()"], cost:"18 ms", cum:18e6, hw:["hw-alu","hw-l1"], bus:["bus-cpu-int"], kind:"cpu", scale:"l1",
-            meters:[90,20,0,0], title:"Zero allocator overhead", body:"Stack buffer stays warm in L1 cache (23× faster).", opt:"Deterministic speed." }
-        ]
-      }
+      title: "malloc_churn.c (Unoptimized — 1M heap allocations)",
+      totalLabel: "~420 ms",
+      lines: [
+        { ln: 1, code: "int main(void) {" },
+        { ln: 2, code: "  long total = 0;" },
+        { ln: 3, code: "  for (int i = 0; i < 1000000; i++) {" },
+        { ln: 4, code: "    int *tmp = malloc(64 * sizeof(int)); // heap!" },
+        { ln: 5, code: "    fill_and_sum(tmp, &total);" },
+        { ln: 6, code: "    free(tmp); // returns chunk to allocator" },
+        { ln: 7, code: "  }" },
+        { ln: 8, code: "  printf(\"total=%ld\\n\", total);" },
+        { ln: 9, code: "}" }
+      ],
+      heat: { 2:0, 3:1, 4:3, 5:1, 6:3, 8:0 },
+      lineTime: { 2:"1 ns", 3:"2 ms", 4:"245 ms", 5:"18 ms", 6:"155 ms", 8:"80 µs" },
+      steps: [
+        { ln: 3, stack:["main()"], cost:"2 ms", cum:2e6, hw:["hw-reg"], bus:[], kind:"cpu", scale:"reg",
+          meters:[20,5,0,0], title:"Loop 1 million times", body:"The loop counter itself is practically free.", opt:"Focus on what happens inside the loop body." },
+        { ln: 4, stack:["main()","malloc(256B)"], cost:"245 ms", cum:247e6, hw:["hw-cpu","hw-ram","hw-l2"], bus:["bus-mem","bus-cpu-int"], kind:"mem", scale:"ram",
+          meters:[55,95,0,0], title:"HOTSPOT: 1M calls to `malloc()`!", body:"Every call searches free-lists, updates allocator metadata, and may acquire internal thread locks — costing ~245 ns per call even when RAM is already available.", opt:"Fix: allocate one reusable buffer (or use a stack array) OUTSIDE the loop!" },
+        { ln: 5, stack:["main()","fill_and_sum()"], cost:"18 ms", cum:265e6, hw:["hw-alu","hw-l1"], bus:["bus-cpu-int"], kind:"cpu", scale:"l1",
+          meters:[60,25,0,0], title:"Actual useful math inside `fill_and_sum()`", body:"The real work takes only 18 ms — less than 5% of total runtime!", opt:"Profilers spot this immediately: allocator overhead dwarfing real work." },
+        { ln: 6, stack:["main()","free()"], cost:"155 ms", cum:420e6, hw:["hw-cpu","hw-ram"], bus:["bus-mem"], kind:"mem", scale:"ram",
+          meters:[45,85,0,0], title:"HOTSPOT: 1M calls to `free()`!", body:"Coalescing and bookkeeping chunks back into the heap eats another 37% of runtime.", opt:"Reuse a single buffer or use an arena allocator for batch lifetimes." }
+      ]
+    },
+    opt: {
+      title: "malloc_reused.c (Optimized — single buffer reused)",
+      totalLabel: "~18 ms (23× faster!)",
+      lines: [
+        { ln: 1, code: "int main(void) {" },
+        { ln: 2, code: "  long total = 0;" },
+        { ln: 3, code: "  int tmp[64]; // allocated ONCE on stack!" },
+        { ln: 4, code: "  for (int i = 0; i < 1000000; i++) {" },
+        { ln: 5, code: "    fill_and_sum(tmp, &total);" },
+        { ln: 6, code: "  }" },
+        { ln: 7, code: "  printf(\"total=%ld\\n\", total);" },
+        { ln: 8, code: "}" }
+      ],
+      heat: { 2:0, 3:0, 4:0, 5:2, 7:0 },
+      lineTime: { 2:"1 ns", 3:"1 ns", 4:"2 ms", 5:"16 ms", 7:"80 µs" },
+      steps: [
+        { ln: 3, stack:["main()"], cost:"1 ns", cum:1, hw:["hw-l1","hw-reg"], bus:[], kind:"cpu", scale:"l1",
+          meters:[10,15,0,0], title:"Reserve 256 bytes ONCE on the stack", body:"Just moves the stack pointer by 256 bytes — zero allocator locks, zero metadata.", opt:"For larger buffers (>64 KiB), call `malloc()` once before the loop and `free()` once after." },
+        { ln: 5, stack:["main()","fill_and_sum()"], cost:"18 ms", cum:18e6, hw:["hw-alu","hw-l1"], bus:["bus-cpu-int"], kind:"cpu", scale:"l1",
+          meters:[90,20,0,0], title:"100% of time spent on real work!", body:"`tmp` stays hot in L1 cache on every iteration. Runtime drops from **420 ms → 18 ms (23× faster)**.", opt:"Zero heap fragmentation and deterministic speed." }
+      ]
+    }
     },
     {
       id: "strcat",
@@ -1126,51 +1168,57 @@ const DATABASE = {
       kind: "cpu",
       quiz: {
         hotLn: 4,
-        hw: ["ram", "l1", "alu"],
-        hint: "Because C strings have no length field, strcat() must start at index 0 and walk forward until it sees '\\0'.",
+        hw: ['ram', 'l1', 'alu'],
+        hint: "Because C strings have no length field, strcat() must start at index 0 and walk forward until it sees '\0'.",
         explanation: "Line 4 calls `strcat()`. By iteration 50,000, it has rescanned over 7.5 Billion bytes just to append 6 bytes (Schlemiel the Painter's algorithm).",
         optTip: "Track the end cursor `len += 6` and use `memcpy(buf + len, ...)` for an instant 2,375× speedup."
       },
       unopt: {
-        title: "strcat_loop.c (Unoptimized — rescans from byte 0!)",
-        totalLabel: "~950 ms for 50,000 appends",
-        lines: [
-          { ln: 1, code: "int main(void) {" },
-          { ln: 2, code: "  char buf[2000000] = \"\";" },
-          { ln: 3, code: "  for (int i = 0; i < 50000; i++) {" },
-          { ln: 4, code: "    strcat(buf, \"hello,\"); // scans from index 0!" },
-          { ln: 5, code: "  }" },
-          { ln: 6, code: "  printf(\"len=%zu\\n\", strlen(buf));" },
-          { ln: 7, code: "}" }
-        ],
-        heat: { 2:0, 3:0, 4:3, 6:1 },
-        lineTime: { 2:"1 ms", 3:"1 ms", 4:"947 ms", 6:"1 ms" },
-        steps: [
-          { ln: 4, stack:["main()","strcat()"], cost:"947 ms", cum:948e6, hw:["hw-l1","hw-l2","hw-ram","hw-alu"], bus:["bus-mem","bus-cpu-int"], kind:"mem", scale:"ram",
-            meters:[85,80,0,0], title:"HOTSPOT: O(N²) quadratic rescan!", body:"Rescans 7.5 GB across memory just to append 300 KB.", opt:"Track end pointer `len`." }
-        ]
-      },
-      opt: {
-        title: "strcat_cursor.c (Optimized — track end pointer)",
-        totalLabel: "~0.4 ms (2,375× faster!)",
-        lines: [
-          { ln: 1, code: "int main(void) {" },
-          { ln: 2, code: "  char buf[2000000];" },
-          { ln: 3, code: "  size_t len = 0;" },
-          { ln: 4, code: "  for (int i = 0; i < 50000; i++) {" },
-          { ln: 5, code: "    memcpy(buf + len, \"hello,\", 6);" },
-          { ln: 6, code: "    len += 6; // jump straight to the end!" },
-          { ln: 7, code: "  }" },
-          { ln: 8, code: "  buf[len] = '\\0';" },
-          { ln: 9, code: "}" }
-        ],
-        heat: { 2:0, 3:0, 4:0, 5:1, 6:0, 8:0 },
-        lineTime: { 2:"10 ns", 3:"1 ns", 4:"50 µs", 5:"320 µs", 6:"20 µs", 8:"1 ns" },
-        steps: [
-          { ln: 5, stack:["main()","memcpy()"], cost:"320 µs", cum:3.2e5, hw:["hw-l1","hw-alu"], bus:["bus-cpu-int"], kind:"cpu", scale:"l1",
-            meters:[70,25,0,0], title:"Write directly at `buf + len`", body:"Only 300 KB transferred (2,375× faster).", opt:"Wrap in string-builder." }
-        ]
-      }
+      title: "strcat_loop.c (Unoptimized — rescans from byte 0!)",
+      totalLabel: "~950 ms for 50,000 appends",
+      lines: [
+        { ln: 1, code: "int main(void) {" },
+        { ln: 2, code: "  char buf[2000000] = \"\";" },
+        { ln: 3, code: "  for (int i = 0; i < 50000; i++) {" },
+        { ln: 4, code: "    strcat(buf, \"hello,\"); // scans from index 0!" },
+        { ln: 5, code: "  }" },
+        { ln: 6, code: "  printf(\"len=%zu\\n\", strlen(buf));" },
+        { ln: 7, code: "}" }
+      ],
+      heat: { 2:0, 3:0, 4:3, 6:1 },
+      lineTime: { 2:"1 ms", 3:"1 ms", 4:"947 ms", 6:"1 ms" },
+      steps: [
+        { ln: 2, stack:["main()"], cost:"1 ms", cum:1e6, hw:["hw-ram"], bus:["bus-mem"], kind:"mem", scale:"ram",
+          meters:[10,30,0,0], title:"Reserve 2 MB destination buffer", body:"Just one allocation, ready for 50,000 short appends.", opt:"Buffer sizing itself is fine here." },
+        { ln: 4, stack:["main()","strcat()"], cost:"947 ms", cum:948e6, hw:["hw-l1","hw-l2","hw-ram","hw-alu"], bus:["bus-mem","bus-cpu-int"], kind:"mem", scale:"ram",
+          meters:[85,80,0,0], title:"HOTSPOT: Schlemiel the Painter's O(N²) bug!", body:"C strings don't store their length! Every `strcat()` walks from byte 0 searching for `'\\0'`. By iteration 50,000, it has rescanned ~7.5 BILLION bytes just to append 6 bytes!", opt:"Fix: keep a running `size_t len` cursor and copy directly to `buf + len` with `memcpy()` — O(N) total!" },
+        { ln: 6, stack:["main()","strlen()"], cost:"1 ms", cum:949e6, hw:["hw-l1","hw-l2"], bus:["bus-cpu-int"], kind:"cpu", scale:"l2",
+          meters:[30,25,0,0], title:"Extra full-string scan at end", body:"Scans the final 300 KB string one more time.", opt:"Already known if you track `len`!" }
+      ]
+    },
+    opt: {
+      title: "strcat_cursor.c (Optimized — track end pointer)",
+      totalLabel: "~0.4 ms (2,375× faster!)",
+      lines: [
+        { ln: 1, code: "int main(void) {" },
+        { ln: 2, code: "  char buf[2000000];" },
+        { ln: 3, code: "  size_t len = 0;" },
+        { ln: 4, code: "  for (int i = 0; i < 50000; i++) {" },
+        { ln: 5, code: "    memcpy(buf + len, \"hello,\", 6);" },
+        { ln: 6, code: "    len += 6; // jump straight to the end!" },
+        { ln: 7, code: "  }" },
+        { ln: 8, code: "  buf[len] = '\\0';" },
+        { ln: 9, code: "}" }
+      ],
+      heat: { 2:0, 3:0, 4:0, 5:1, 6:0, 8:0 },
+      lineTime: { 2:"10 ns", 3:"1 ns", 4:"50 µs", 5:"320 µs", 6:"20 µs", 8:"1 ns" },
+      steps: [
+        { ln: 3, stack:["main()"], cost:"1 ns", cum:1, hw:["hw-reg"], bus:[], kind:"cpu", scale:"reg",
+          meters:[10,0,0,0], title:"Track current length in a register", body:"`len` remembers exactly where the string ends.", opt:"In production, wrap `(ptr, len, cap)` in a string-builder struct." },
+        { ln: 5, stack:["main()","memcpy()"], cost:"320 µs", cum:3.2e5, hw:["hw-l1","hw-alu"], bus:["bus-cpu-int"], kind:"cpu", scale:"l1",
+          meters:[70,25,0,0], title:"Write directly at `buf + len` (O(1) per append!)", body:"Copies only 300 KB total instead of rescanning 7.5 GB. Runtime plummets from **950 ms → 0.4 ms (2,375× faster!)**.", opt:"Algorithmic complexity wins beat every compiler flag." }
+      ]
+    }
     },
     {
       id: "list",
@@ -1178,50 +1226,52 @@ const DATABASE = {
       kind: "mem",
       quiz: {
         hotLn: 4,
-        hw: ["ram", "l3", "l2"],
+        hw: ['ram', 'l3', 'l2'],
         hint: "Following p = p->next dereferences pointers scattered in arbitrary heap addresses.",
         explanation: "Line 4 does `p = p->next`. Pointer chasing across scattered heap addresses causes constant ~100 ns DRAM stalls that defeat hardware prefetchers.",
         optTip: "Use contiguous flat arrays `arr[i]` so hardware prefetchers stream 16 ints per 64-byte cache line (61× faster)."
       },
       unopt: {
-        title: "linked_list_sum.c (Unoptimized — pointer chasing)",
-        totalLabel: "~110 ms for 2M nodes",
-        lines: [
-          { ln: 1, code: "struct Node { int val; struct Node *next; };" },
-          { ln: 2, code: "long sum_list(struct Node *head) {" },
-          { ln: 3, code: "  long sum = 0;" },
-          { ln: 4, code: "  for (struct Node *p = head; p != NULL; p = p->next) {" },
-          { ln: 5, code: "    sum += p->val; // random heap address!" },
-          { ln: 6, code: "  }" },
-          { ln: 7, code: "  return sum;" },
-          { ln: 8, code: "}" }
-        ],
-        heat: { 3:0, 4:3, 5:2 },
-        lineTime: { 3:"1 ns", 4:"88 ms", 5:"22 ms" },
-        steps: [
-          { ln: 4, stack:["main()","sum_list()"], cost:"88 ms", cum:88e6, hw:["hw-ram","hw-l3","hw-l2","hw-l1"], bus:["bus-mem"], kind:"mem", scale:"ram",
-            meters:[10,100,0,0], title:"HOTSPOT: Pointer chasing defeats prefetcher!", body:"Each `p->next` jumps to a random heap address (~100 ns stall per node).", opt:"Use contiguous arrays." }
-        ]
-      },
-      opt: {
-        title: "array_sum.c (Optimized — contiguous array + SIMD)",
-        totalLabel: "~1.8 ms (61× faster!)",
-        lines: [
-          { ln: 1, code: "long sum_array(const int *arr, size_t n) {" },
-          { ln: 2, code: "  long sum = 0;" },
-          { ln: 3, code: "  for (size_t i = 0; i < n; i++) {" },
-          { ln: 4, code: "    sum += arr[i]; // stride 1 + prefetch + SIMD!" },
-          { ln: 5, code: "  }" },
-          { ln: 6, code: "  return sum;" },
-          { ln: 7, code: "}" }
-        ],
-        heat: { 2:0, 3:0, 4:2 },
-        lineTime: { 2:"1 ns", 3:"0.2 ms", 4:"1.6 ms" },
-        steps: [
-          { ln: 4, stack:["main()","sum_array()"], cost:"1.8 ms", cum:1.8e6, hw:["hw-l1","hw-l2","hw-alu"], bus:["bus-mem","bus-cpu-int"], kind:"cpu", scale:"l1",
-            meters:[85,45,0,0], title:"Sequential cache-line streaming + SIMD", body:"Each 64-byte line holds 16 ints (61× faster).", opt:"Contiguous layout wins." }
-        ]
-      }
+      title: "linked_list_sum.c (Unoptimized — pointer chasing)",
+      totalLabel: "~110 ms for 2M nodes",
+      lines: [
+        { ln: 1, code: "struct Node { int val; struct Node *next; };" },
+        { ln: 2, code: "long sum_list(struct Node *head) {" },
+        { ln: 3, code: "  long sum = 0;" },
+        { ln: 4, code: "  for (struct Node *p = head; p != NULL; p = p->next) {" },
+        { ln: 5, code: "    sum += p->val; // random heap address!" },
+        { ln: 6, code: "  }" },
+        { ln: 7, code: "  return sum;" },
+        { ln: 8, code: "}" }
+      ],
+      heat: { 3:0, 4:3, 5:2 },
+      lineTime: { 3:"1 ns", 4:"88 ms", 5:"22 ms" },
+      steps: [
+        { ln: 4, stack:["main()","sum_list()"], cost:"88 ms", cum:88e6, hw:["hw-ram","hw-l3","hw-l2","hw-l1"], bus:["bus-mem"], kind:"mem", scale:"ram",
+          meters:[10,100,0,0], title:"HOTSPOT: Pointer chasing defeats prefetcher!", body:"Each `p->next` jumps to an unpredictable heap address. The CPU cannot guess the next node until the current RAM fetch finishes (~100 ns stall per node!).", opt:"Fix: store elements in a contiguous dynamic array (`int *arr`) for predictable sequential prefetching!" },
+        { ln: 5, stack:["main()","sum_list()"], cost:"22 ms", cum:110e6, hw:["hw-alu","hw-l1"], bus:["bus-cpu-int"], kind:"cpu", scale:"l1",
+          meters:[30,40,0,0], title:"Adding `p->val` takes almost no time", body:"Only 1 integer add once the data finally arrives from RAM.", opt:"Even though both are O(N), arrays routinely beat linked lists by 10–50×." }
+      ]
+    },
+    opt: {
+      title: "array_sum.c (Optimized — contiguous array + SIMD)",
+      totalLabel: "~1.8 ms (61× faster!)",
+      lines: [
+        { ln: 1, code: "long sum_array(const int *arr, size_t n) {" },
+        { ln: 2, code: "  long sum = 0;" },
+        { ln: 3, code: "  for (size_t i = 0; i < n; i++) {" },
+        { ln: 4, code: "    sum += arr[i]; // stride 1 + prefetch + SIMD!" },
+        { ln: 5, code: "  }" },
+        { ln: 6, code: "  return sum;" },
+        { ln: 7, code: "}" }
+      ],
+      heat: { 2:0, 3:0, 4:2 },
+      lineTime: { 2:"1 ns", 3:"0.2 ms", 4:"1.6 ms" },
+      steps: [
+        { ln: 4, stack:["main()","sum_array()"], cost:"1.8 ms", cum:1.8e6, hw:["hw-l1","hw-l2","hw-alu"], bus:["bus-mem","bus-cpu-int"], kind:"cpu", scale:"l1",
+          meters:[85,45,0,0], title:"Sequential cache-line streaming + AVX2 SIMD!", body:"Each 64-byte cache line holds **16 ints**! Hardware prefetcher fetches the next line before you ask, and SIMD adds 8 ints per cycle — **110 ms → 1.8 ms (61× faster)**.", opt:"Prefer contiguous arrays/slices/Vecs over linked lists in performance-critical code." }
+      ]
+    }
     },
     {
       id: "false",
@@ -1229,53 +1279,57 @@ const DATABASE = {
       kind: "disk",
       quiz: {
         hotLn: 4,
-        hw: ["l3", "l2", "l1"],
+        hw: ['l3', 'l2', 'l1'],
         hint: "Are variables `c.a` and `c.b` located in the same 64-byte cache line? What happens when two cores write to the same line?",
         explanation: "Line 4 & Line 7 modify `c.a` and `c.b`. Because both variables reside inside the SAME 64-byte cache line, Core 0 and Core 1 constantly invalidate each other's L1 cache (cache-line ping-pong)!",
         optTip: "Use `alignas(64)` padding or accumulate in a thread-local register variable and store once at completion (9.7× faster)."
       },
       unopt: {
-        title: "false_sharing.c (Unoptimized — shared 64B cache line)",
-        totalLabel: "~310 ms (2 threads fighting!)",
-        lines: [
-          { ln: 1, code: "struct Counters { long a; long b; }; // same 64B line!" },
-          { ln: 2, code: "struct Counters c = {0, 0};" },
-          { ln: 3, code: "void *worker_a(void *_) {" },
-          { ln: 4, code: "  for (long i = 0; i < 50000000; i++) c.a++; // ping-pong!" },
-          { ln: 5, code: "}" },
-          { ln: 6, code: "void *worker_b(void *_) {" },
-          { ln: 7, code: "  for (long i = 0; i < 50000000; i++) c.b++; // ping-pong!" },
-          { ln: 8, code: "}" }
-        ],
-        heat: { 4:3, 7:3 },
-        lineTime: { 4:"310 ms", 7:"310 ms" },
-        steps: [
-          { ln: 4, stack:["thread_A","worker_a()"], cost:"310 ms", cum:310e6, hw:["hw-l1","hw-l2","hw-l3"], bus:["bus-cpu-int","bus-mem"], kind:"disk", scale:"l3",
-            meters:[40,100,0,0], title:"HOTSPOT: Cache-line invalidation on Core 0!", body:"Threads fight over identical 64-byte line across L3 cache.", opt:"Pad struct with alignas(64)." }
-        ]
-      },
-      opt: {
-        title: "no_false_sharing.c (Optimized — alignas(64) padding)",
-        totalLabel: "~32 ms (9.7× faster!)",
-        lines: [
-          { ln: 1, code: "#include <stdalign.h>" },
-          { ln: 2, code: "struct Counters {" },
-          { ln: 3, code: "  alignas(64) long a; // own 64-byte cache line" },
-          { ln: 4, code: "  alignas(64) long b; // own 64-byte cache line" },
-          { ln: 5, code: "};" },
-          { ln: 6, code: "void *worker_a(void *_) {" },
-          { ln: 7, code: "  long local = 0;" },
-          { ln: 8, code: "  for (long i = 0; i < 50000000; i++) local++;" },
-          { ln: 9, code: "  c.a = local; // write ONCE at the end!" },
-          { ln:10, code: "}" }
-        ],
-        heat: { 3:0, 4:0, 7:0, 8:2, 9:0 },
-        lineTime: { 8:"32 ms", 9:"10 ns" },
-        steps: [
-          { ln: 8, stack:["thread_A","worker_a()"], cost:"32 ms", cum:32e6, hw:["hw-reg","hw-alu"], bus:[], kind:"cpu", scale:"reg",
-            meters:[100,0,0,0], title:"Parallel speed with zero cache invalidation", body:"Both cores run at peak rate (9.7× faster).", opt:"Independent lines." }
-        ]
-      }
+      title: "false_sharing.c (Unoptimized — shared 64B cache line)",
+      totalLabel: "~310 ms (2 threads fighting!)",
+      lines: [
+        { ln: 1, code: "struct Counters { long a; long b; }; // same 64B line!" },
+        { ln: 2, code: "struct Counters c = {0, 0};" },
+        { ln: 3, code: "void *worker_a(void *_) {" },
+        { ln: 4, code: "  for (long i = 0; i < 50000000; i++) c.a++; // ping-pong!" },
+        { ln: 5, code: "}" },
+        { ln: 6, code: "void *worker_b(void *_) {" },
+        { ln: 7, code: "  for (long i = 0; i < 50000000; i++) c.b++; // ping-pong!" },
+        { ln: 8, code: "}" }
+      ],
+      heat: { 4:3, 7:3 },
+      lineTime: { 4:"310 ms", 7:"310 ms" },
+      steps: [
+        { ln: 4, stack:["thread_A","worker_a()"], cost:"310 ms", cum:310e6, hw:["hw-l1","hw-l2","hw-l3"], bus:["bus-cpu-int","bus-mem"], kind:"disk", scale:"l3",
+          meters:[40,100,0,0], title:"HOTSPOT: Cache-line invalidation on Core 0!", body:"Even though Thread A only touches `c.a` and Thread B only touches `c.b`, BOTH variables live inside the **same 64-byte cache line**. Every write forces Core 1 to drop and re-fetch the line via L3!", opt:"Fix: pad each counter to 64 bytes (`alignas(64)`) OR accumulate in a local register variable and write once!" },
+        { ln: 7, stack:["thread_B","worker_b()"], cost:"310 ms", cum:310e6, hw:["hw-l1","hw-l2","hw-l3"], bus:["bus-cpu-int","bus-mem"], kind:"disk", scale:"l3",
+          meters:[40,100,0,0], title:"Core 1 steals the cache line right back!", body:"Two threads end up *slower* than one thread because they spend all their time playing cache-line ping-pong.", opt:"This hidden bug is called **false sharing** — invisible in source code, crystal clear in hardware profilers." }
+      ]
+    },
+    opt: {
+      title: "no_false_sharing.c (Optimized — alignas(64) padding)",
+      totalLabel: "~32 ms (9.7× faster!)",
+      lines: [
+        { ln: 1, code: "#include <stdalign.h>" },
+        { ln: 2, code: "struct Counters {" },
+        { ln: 3, code: "  alignas(64) long a; // own 64-byte cache line" },
+        { ln: 4, code: "  alignas(64) long b; // own 64-byte cache line" },
+        { ln: 5, code: "};" },
+        { ln: 6, code: "void *worker_a(void *_) {" },
+        { ln: 7, code: "  long local = 0;" },
+        { ln: 8, code: "  for (long i = 0; i < 50000000; i++) local++;" },
+        { ln: 9, code: "  c.a = local; // write ONCE at the end!" },
+        { ln:10, code: "}" }
+      ],
+      heat: { 3:0, 4:0, 7:0, 8:2, 9:0 },
+      lineTime: { 8:"32 ms", 9:"10 ns" },
+      steps: [
+        { ln: 3, stack:["main()"], cost:"0 ns", cum:0, hw:["hw-l1"], bus:[], kind:"cpu", scale:"l1",
+          meters:[5,15,0,0], title:"Separate cache lines prevent fighting", body:"`alignas(64)` guarantees `c.a` and `c.b` sit in completely different 64-byte cache lines.", opt:"Even better: also keep the loop counter in a thread-local register (`local`)." },
+        { ln: 8, stack:["thread_A","worker_a()"], cost:"32 ms", cum:32e6, hw:["hw-reg","hw-alu"], bus:[], kind:"cpu", scale:"reg",
+          meters:[100,0,0,0], title:"Full parallel speed with zero cache bouncing!", body:"Both cores run independently at full speed — dropping runtime from **310 ms → 32 ms (9.7× faster)**.", opt:"Write to shared memory once after the loop finishes." }
+      ]
+    }
     },
     {
       id: "eval_str_find",
@@ -1287,7 +1341,7 @@ const DATABASE = {
         hw: ["ram", "l1", "alu"],
         hint: "Inside the loop, strstr() scans the entire 500KB text from index 0 on every iteration!",
         explanation: "Line 5 repeatedly scans 500,000 bytes from the very beginning of the document in every step, causing severe O(N*M) cache thrashing across L3 and RAM.",
-        optTip: "Advance the search pointer `p = strstr(p + 1, ...)` so each character is checked once (O(N)), or use Boyer-Moore/KMP algorithm."
+        optTip: "Advance the search pointer p = strstr(p + 1, ...) so each character is checked once (O(N)), or use Boyer-Moore/KMP algorithm."
       },
       unopt: {
         title: "eval_scan_text.c (Find keyword occurrences in 500KB document)",
@@ -1307,8 +1361,18 @@ const DATABASE = {
         heat: { 2:0, 3:1, 4:1, 5:3, 6:0, 9:0 },
         lineTime: { 2:"1 ns", 3:"40 µs", 4:"1 ms", 5:"838 ms", 6:"10 µs", 9:"1 ns" },
         steps: [
-          { ln: 5, stack:["count_matches()","strstr()"], cost:"838 ms", cum:838e6, hw:["hw-ram","hw-l1","hw-alu"], bus:["bus-mem","bus-cpu-int"], kind:"cpu", scale:"ram",
-            meters:[90,85,0,0], title:"HOTSPOT: 5,000 rescans from index 0!", body:"Each call scans 500,000 bytes from scratch across RAM. 5,000 * 500KB = 2.5 Gigabytes scanned!", opt:"Advance search cursor so you only scan through the document once!" }
+          { ln: 2, stack:["count_matches()"], cost:"1 ns", cum:1, hw:["hw-reg"], bus:[], kind:"cpu", scale:"reg",
+            meters:[10,0,0,0], title:"Initialize counter in register", body:"Variable `count = 0` lives in a fast CPU register.", opt:"Optimal." },
+          { ln: 3, stack:["count_matches()","strlen()"], cost:"40 µs", cum:4e4, hw:["hw-l1","hw-l2"], bus:["bus-cpu-int"], kind:"mem", scale:"l2",
+            meters:[40,60,0,0], title:"Calculate document length", body:"Scans 500KB text once across L2 cache.", opt:"Normal pre-check." },
+          { ln: 4, stack:["count_matches()"], cost:"1 ms", cum:1.04e6, hw:["hw-reg","hw-cu"], bus:[], kind:"cpu", scale:"reg",
+            meters:[30,5,0,0], title:"Loop 5,000 search iterations", body:"Loop counter overhead is negligible.", opt:"Focus on the inner search call." },
+          { ln: 5, stack:["count_matches()","strstr()"], cost:"838 ms", cum:839e6, hw:["hw-ram","hw-l1","hw-alu"], bus:["bus-mem","bus-cpu-int"], kind:"cpu", scale:"ram",
+            meters:[90,85,0,0], title:"HOTSPOT: 5,000 rescans from index 0!", body:"Each call scans 500,000 bytes from scratch across RAM. 5,000 * 500KB = 2.5 Gigabytes scanned!", opt:"Advance search cursor so you only scan through the document once!" },
+          { ln: 6, stack:["count_matches()"], cost:"10 µs", cum:839.01e6, hw:["hw-reg"], bus:[], kind:"cpu", scale:"reg",
+            meters:[10,0,0,0], title:"Increment match count", body:"Register addition when match is found.", opt:"Almost free." },
+          { ln: 9, stack:["count_matches()"], cost:"1 ns", cum:839.01e6, hw:["hw-reg"], bus:[], kind:"cpu", scale:"reg",
+            meters:[5,0,0,0], title:"Return total count", body:"Returns result in register.", opt:"Clean exit." }
         ]
       },
       opt: {
@@ -1329,13 +1393,20 @@ const DATABASE = {
         heat: { 3:0, 5:2, 6:0, 7:0 },
         lineTime: { 3:"10 ns", 5:"0.55 ms", 6:"10 µs", 7:"10 µs" },
         steps: [
+          { ln: 3, stack:["count_matches_fast()"], cost:"10 ns", cum:10, hw:["hw-reg"], bus:[], kind:"cpu", scale:"reg",
+            meters:[10,0,0,0], title:"Measure keyword length once", body:"Stays in CPU register.", opt:"Reused to advance cursor." },
+          { ln: 4, stack:["count_matches_fast()"], cost:"1 ns", cum:11, hw:["hw-reg"], bus:[], kind:"cpu", scale:"reg",
+            meters:[10,0,0,0], title:"Initialize scanning pointer `p`", body:"Points to document start.", opt:"Optimal pointer traversal." },
           { ln: 5, stack:["count_matches_fast()","strstr()"], cost:"0.55 ms", cum:5.5e5, hw:["hw-l1","hw-l2","hw-alu"], bus:["bus-cpu-int"], kind:"cpu", scale:"l1",
-            meters:[80,30,0,0], title:"Single pass streaming through document", body:"Processes the 500KB string once. Total runtime drops from 840 ms to 0.6 ms (1,400× faster)!", opt:"Optimal streaming search." }
+            meters:[80,30,0,0], title:"Single pass streaming through document", body:"Processes the 500KB string once. Total runtime drops from 840 ms to 0.6 ms (1,400× faster)!", opt:"Optimal streaming search." },
+          { ln: 7, stack:["count_matches_fast()"], cost:"10 µs", cum:5.6e5, hw:["hw-reg"], bus:[], kind:"cpu", scale:"reg",
+            meters:[20,0,0,0], title:"Advance cursor by keyword length", body:"Pointer jump skips rescanning previous bytes.", opt:"Guarantees O(N) complexity." },
+          { ln: 9, stack:["count_matches_fast()"], cost:"1 ns", cum:5.6e5, hw:["hw-reg"], bus:[], kind:"cpu", scale:"reg",
+            meters:[5,0,0,0], title:"Return total matches", body:"Returns in register.", opt:"Done." }
         ]
       }
     }
   ],
-
   go: [
     {
       id: "go_mem",
