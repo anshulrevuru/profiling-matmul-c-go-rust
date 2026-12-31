@@ -470,8 +470,8 @@ html_content = r'''<!DOCTYPE html>
         <button class="lang-btn rust" data-lang="rust" type="button">Rust</button>
       </div>
 
-      <button class="btn toggle-on" id="btnHeatmap" type="button">Heatmap: ON</button>
-      <button class="btn toggle-on" id="btnHwHighlights" type="button" title="Hide highlights for self-assessment (M)">HW Lights: ON</button>
+      <button class="btn" id="btnHeatmap" type="button">Heatmap: OFF</button>
+      <button class="btn" id="btnHwHighlights" type="button" title="Toggle hardware highlights (M)">HW Lights: OFF</button>
       <button class="btn" id="btnOptimize" type="button">Show Optimized Code</button>
       <button class="btn" id="btnFullscreen" type="button" title="Toggle fullscreen (F)">⛶ Fullscreen</button>
       <button class="btn" id="btnTheme" type="button">Dark / Light</button>
@@ -1726,8 +1726,8 @@ let state = {
   lang: "c",
   scnId: "cpu",
   opt: false,
-  heatmap: true,
-  hwHighlights: true,
+  heatmap: false,
+  hwHighlights: false,
   stepIdx: 0,
   timer: null
 };
