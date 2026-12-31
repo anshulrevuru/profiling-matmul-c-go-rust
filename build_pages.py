@@ -1015,8 +1015,271 @@ const DATABASE = {
       }
     },
     {
+      id: "io",
+      name: "4. Console / Net I/O Flushing",
+      kind: "io",
+      quiz: {
+        hotLn: 4,
+        hw: ["chipset", "io", "ram"],
+        hint: "Flushing after every single line turns an in-memory buffer append into an immediate kernel/driver write.",
+        explanation: "Line 4 calls `fflush(stdout)`. Forcing 100,000 terminal flushes burns 1.5 seconds in driver transitions instead of batching.",
+        optTip: "Use `setvbuf(stdout, buf, _IOFBF, 65536)` to buffer output and flush once at the end!"
+      },
+      unopt: {
+        title: "log_per_line.c (Unoptimized — flushing per item)",
+        totalLabel: "~1,800 ms for 100,000 log lines",
+        lines: [
+          { ln: 1, code: "int main(void) {" },
+          { ln: 2, code: "  for (int i = 0; i < 100000; i++) {" },
+          { ln: 3, code: "    printf(\"item=%d val=%d\\n\", i, i * 2);" },
+          { ln: 4, code: "    fflush(stdout); // forces immediate I/O!" },
+          { ln: 5, code: "  }" },
+          { ln: 6, code: "  return 0;" },
+          { ln: 7, code: "}" }
+        ],
+        heat: { 2:0, 3:2, 4:3 },
+        lineTime: { 2:"1 ms", 3:"240 ms", 4:"1,560 ms" },
+        steps: [
+          { ln: 4, stack:["main()","fflush() → write()"], cost:"1,560 ms", cum:1801e6, hw:["hw-chipset","hw-io","hw-ram"], bus:["bus-chip","bus-io","bus-mem"], kind:"io", scale:"net",
+            meters:[10,15,0,100], title:"HOTSPOT: 100,000 forced console/socket flushes!",
+            body:"`fflush()` immediately hands every line to the OS terminal/NIC driver. Total runtime hits 1.8 seconds.",
+            opt:"Batch output in memory and flush once every 64 KiB!" }
+        ]
+      },
+      opt: {
+        title: "log_batched.c (Optimized — batched output buffer)",
+        totalLabel: "~18 ms (100× faster!)",
+        lines: [
+          { ln: 1, code: "int main(void) {" },
+          { ln: 2, code: "  static char buf[65536];" },
+          { ln: 3, code: "  setvbuf(stdout, buf, _IOFBF, sizeof(buf));" },
+          { ln: 4, code: "  for (int i = 0; i < 100000; i++) {" },
+          { ln: 5, code: "    printf(\"item=%d val=%d\\n\", i, i * 2);" },
+          { ln: 6, code: "  }" },
+          { ln: 7, code: "  fflush(stdout); // flush ONCE at the end!" },
+          { ln: 8, code: "}" }
+        ],
+        heat: { 2:0, 3:0, 4:0, 5:2, 7:1 },
+        lineTime: { 2:"10 ns", 3:"50 ns", 4:"1 ms", 5:"16 ms", 7:"1 ms" },
+        steps: [
+          { ln: 5, stack:["main()","printf()"], cost:"16 ms", cum:16e6, hw:["hw-cpu","hw-l2","hw-ram"], bus:["bus-mem","bus-cpu-int"], kind:"cpu", scale:"l2",
+            meters:[65,35,0,10], title:"Append lines directly into RAM buffer", body:"Stays in fast user-space memory with almost zero kernel stalls (100× faster!).", opt:"Flush once at completion." }
+        ]
+      }
+    },
+    {
+      id: "alloc",
+      name: "5. Heap malloc/free Churn",
+      kind: "mem",
+      quiz: {
+        hotLn: 4,
+        hw: ["ram", "cpu"],
+        hint: "Calling malloc() 1 million times inside a loop spends almost all runtime searching free-lists rather than doing work.",
+        explanation: "Line 4 calls `malloc(64 * sizeof(int))` in every iteration. Allocator bookkeeping, free-list traversal, and metadata locking waste over 400 ms.",
+        optTip: "Allocate the temporary buffer ONCE outside the loop (or on the stack), dropping runtime from 420 ms to 18 ms (23× faster)."
+      },
+      unopt: {
+        title: "malloc_churn.c (Unoptimized — 1M heap allocations)",
+        totalLabel: "~420 ms",
+        lines: [
+          { ln: 1, code: "int main(void) {" },
+          { ln: 2, code: "  long total = 0;" },
+          { ln: 3, code: "  for (int i = 0; i < 1000000; i++) {" },
+          { ln: 4, code: "    int *tmp = malloc(64 * sizeof(int)); // heap!" },
+          { ln: 5, code: "    fill_and_sum(tmp, &total);" },
+          { ln: 6, code: "    free(tmp); // returns chunk to allocator" },
+          { ln: 7, code: "  }" },
+          { ln: 8, code: "  printf(\"total=%ld\\n\", total);" },
+          { ln: 9, code: "}" }
+        ],
+        heat: { 2:0, 3:1, 4:3, 5:1, 6:3, 8:0 },
+        lineTime: { 2:"1 ns", 3:"2 ms", 4:"245 ms", 5:"18 ms", 6:"155 ms", 8:"80 µs" },
+        steps: [
+          { ln: 4, stack:["main()","malloc(256B)"], cost:"245 ms", cum:247e6, hw:["hw-cpu","hw-ram","hw-l2"], bus:["bus-mem","bus-cpu-int"], kind:"mem", scale:"ram",
+            meters:[55,95,0,0], title:"HOTSPOT: 1M calls to `malloc()`!", body:"Allocator free-list lookup and metadata lock eats 245 ms.", opt:"Allocate once before loop." }
+        ]
+      },
+      opt: {
+        title: "malloc_reused.c (Optimized — single buffer reused)",
+        totalLabel: "~18 ms (23× faster!)",
+        lines: [
+          { ln: 1, code: "int main(void) {" },
+          { ln: 2, code: "  long total = 0;" },
+          { ln: 3, code: "  int tmp[64]; // allocated ONCE on stack!" },
+          { ln: 4, code: "  for (int i = 0; i < 1000000; i++) {" },
+          { ln: 5, code: "    fill_and_sum(tmp, &total);" },
+          { ln: 6, code: "  }" },
+          { ln: 7, code: "  printf(\"total=%ld\\n\", total);" },
+          { ln: 8, code: "}" }
+        ],
+        heat: { 2:0, 3:0, 4:0, 5:2, 7:0 },
+        lineTime: { 2:"1 ns", 3:"1 ns", 4:"2 ms", 5:"16 ms", 7:"80 µs" },
+        steps: [
+          { ln: 5, stack:["main()","fill_and_sum()"], cost:"18 ms", cum:18e6, hw:["hw-alu","hw-l1"], bus:["bus-cpu-int"], kind:"cpu", scale:"l1",
+            meters:[90,20,0,0], title:"Zero allocator overhead", body:"Stack buffer stays warm in L1 cache (23× faster).", opt:"Deterministic speed." }
+        ]
+      }
+    },
+    {
+      id: "strcat",
+      name: "6. O(N²) strcat Rescan",
+      kind: "cpu",
+      quiz: {
+        hotLn: 4,
+        hw: ["ram", "l1", "alu"],
+        hint: "Because C strings have no length field, strcat() must start at index 0 and walk forward until it sees '\\0'.",
+        explanation: "Line 4 calls `strcat()`. By iteration 50,000, it has rescanned over 7.5 Billion bytes just to append 6 bytes (Schlemiel the Painter's algorithm).",
+        optTip: "Track the end cursor `len += 6` and use `memcpy(buf + len, ...)` for an instant 2,375× speedup."
+      },
+      unopt: {
+        title: "strcat_loop.c (Unoptimized — rescans from byte 0!)",
+        totalLabel: "~950 ms for 50,000 appends",
+        lines: [
+          { ln: 1, code: "int main(void) {" },
+          { ln: 2, code: "  char buf[2000000] = \"\";" },
+          { ln: 3, code: "  for (int i = 0; i < 50000; i++) {" },
+          { ln: 4, code: "    strcat(buf, \"hello,\"); // scans from index 0!" },
+          { ln: 5, code: "  }" },
+          { ln: 6, code: "  printf(\"len=%zu\\n\", strlen(buf));" },
+          { ln: 7, code: "}" }
+        ],
+        heat: { 2:0, 3:0, 4:3, 6:1 },
+        lineTime: { 2:"1 ms", 3:"1 ms", 4:"947 ms", 6:"1 ms" },
+        steps: [
+          { ln: 4, stack:["main()","strcat()"], cost:"947 ms", cum:948e6, hw:["hw-l1","hw-l2","hw-ram","hw-alu"], bus:["bus-mem","bus-cpu-int"], kind:"mem", scale:"ram",
+            meters:[85,80,0,0], title:"HOTSPOT: O(N²) quadratic rescan!", body:"Rescans 7.5 GB across memory just to append 300 KB.", opt:"Track end pointer `len`." }
+        ]
+      },
+      opt: {
+        title: "strcat_cursor.c (Optimized — track end pointer)",
+        totalLabel: "~0.4 ms (2,375× faster!)",
+        lines: [
+          { ln: 1, code: "int main(void) {" },
+          { ln: 2, code: "  char buf[2000000];" },
+          { ln: 3, code: "  size_t len = 0;" },
+          { ln: 4, code: "  for (int i = 0; i < 50000; i++) {" },
+          { ln: 5, code: "    memcpy(buf + len, \"hello,\", 6);" },
+          { ln: 6, code: "    len += 6; // jump straight to the end!" },
+          { ln: 7, code: "  }" },
+          { ln: 8, code: "  buf[len] = '\\0';" },
+          { ln: 9, code: "}" }
+        ],
+        heat: { 2:0, 3:0, 4:0, 5:1, 6:0, 8:0 },
+        lineTime: { 2:"10 ns", 3:"1 ns", 4:"50 µs", 5:"320 µs", 6:"20 µs", 8:"1 ns" },
+        steps: [
+          { ln: 5, stack:["main()","memcpy()"], cost:"320 µs", cum:3.2e5, hw:["hw-l1","hw-alu"], bus:["bus-cpu-int"], kind:"cpu", scale:"l1",
+            meters:[70,25,0,0], title:"Write directly at `buf + len`", body:"Only 300 KB transferred (2,375× faster).", opt:"Wrap in string-builder." }
+        ]
+      }
+    },
+    {
+      id: "list",
+      name: "7. Linked List vs. Contiguous Array",
+      kind: "mem",
+      quiz: {
+        hotLn: 4,
+        hw: ["ram", "l3", "l2"],
+        hint: "Following p = p->next dereferences pointers scattered in arbitrary heap addresses.",
+        explanation: "Line 4 does `p = p->next`. Pointer chasing across scattered heap addresses causes constant ~100 ns DRAM stalls that defeat hardware prefetchers.",
+        optTip: "Use contiguous flat arrays `arr[i]` so hardware prefetchers stream 16 ints per 64-byte cache line (61× faster)."
+      },
+      unopt: {
+        title: "linked_list_sum.c (Unoptimized — pointer chasing)",
+        totalLabel: "~110 ms for 2M nodes",
+        lines: [
+          { ln: 1, code: "struct Node { int val; struct Node *next; };" },
+          { ln: 2, code: "long sum_list(struct Node *head) {" },
+          { ln: 3, code: "  long sum = 0;" },
+          { ln: 4, code: "  for (struct Node *p = head; p != NULL; p = p->next) {" },
+          { ln: 5, code: "    sum += p->val; // random heap address!" },
+          { ln: 6, code: "  }" },
+          { ln: 7, code: "  return sum;" },
+          { ln: 8, code: "}" }
+        ],
+        heat: { 3:0, 4:3, 5:2 },
+        lineTime: { 3:"1 ns", 4:"88 ms", 5:"22 ms" },
+        steps: [
+          { ln: 4, stack:["main()","sum_list()"], cost:"88 ms", cum:88e6, hw:["hw-ram","hw-l3","hw-l2","hw-l1"], bus:["bus-mem"], kind:"mem", scale:"ram",
+            meters:[10,100,0,0], title:"HOTSPOT: Pointer chasing defeats prefetcher!", body:"Each `p->next` jumps to a random heap address (~100 ns stall per node).", opt:"Use contiguous arrays." }
+        ]
+      },
+      opt: {
+        title: "array_sum.c (Optimized — contiguous array + SIMD)",
+        totalLabel: "~1.8 ms (61× faster!)",
+        lines: [
+          { ln: 1, code: "long sum_array(const int *arr, size_t n) {" },
+          { ln: 2, code: "  long sum = 0;" },
+          { ln: 3, code: "  for (size_t i = 0; i < n; i++) {" },
+          { ln: 4, code: "    sum += arr[i]; // stride 1 + prefetch + SIMD!" },
+          { ln: 5, code: "  }" },
+          { ln: 6, code: "  return sum;" },
+          { ln: 7, code: "}" }
+        ],
+        heat: { 2:0, 3:0, 4:2 },
+        lineTime: { 2:"1 ns", 3:"0.2 ms", 4:"1.6 ms" },
+        steps: [
+          { ln: 4, stack:["main()","sum_array()"], cost:"1.8 ms", cum:1.8e6, hw:["hw-l1","hw-l2","hw-alu"], bus:["bus-mem","bus-cpu-int"], kind:"cpu", scale:"l1",
+            meters:[85,45,0,0], title:"Sequential cache-line streaming + SIMD", body:"Each 64-byte line holds 16 ints (61× faster).", opt:"Contiguous layout wins." }
+        ]
+      }
+    },
+    {
+      id: "false",
+      name: "8. Multicore False Sharing",
+      kind: "disk",
+      quiz: {
+        hotLn: 4,
+        hw: ["l3", "l2", "l1"],
+        hint: "Are variables `c.a` and `c.b` located in the same 64-byte cache line? What happens when two cores write to the same line?",
+        explanation: "Line 4 & Line 7 modify `c.a` and `c.b`. Because both variables reside inside the SAME 64-byte cache line, Core 0 and Core 1 constantly invalidate each other's L1 cache (cache-line ping-pong)!",
+        optTip: "Use `alignas(64)` padding or accumulate in a thread-local register variable and store once at completion (9.7× faster)."
+      },
+      unopt: {
+        title: "false_sharing.c (Unoptimized — shared 64B cache line)",
+        totalLabel: "~310 ms (2 threads fighting!)",
+        lines: [
+          { ln: 1, code: "struct Counters { long a; long b; }; // same 64B line!" },
+          { ln: 2, code: "struct Counters c = {0, 0};" },
+          { ln: 3, code: "void *worker_a(void *_) {" },
+          { ln: 4, code: "  for (long i = 0; i < 50000000; i++) c.a++; // ping-pong!" },
+          { ln: 5, code: "}" },
+          { ln: 6, code: "void *worker_b(void *_) {" },
+          { ln: 7, code: "  for (long i = 0; i < 50000000; i++) c.b++; // ping-pong!" },
+          { ln: 8, code: "}" }
+        ],
+        heat: { 4:3, 7:3 },
+        lineTime: { 4:"310 ms", 7:"310 ms" },
+        steps: [
+          { ln: 4, stack:["thread_A","worker_a()"], cost:"310 ms", cum:310e6, hw:["hw-l1","hw-l2","hw-l3"], bus:["bus-cpu-int","bus-mem"], kind:"disk", scale:"l3",
+            meters:[40,100,0,0], title:"HOTSPOT: Cache-line invalidation on Core 0!", body:"Threads fight over identical 64-byte line across L3 cache.", opt:"Pad struct with alignas(64)." }
+        ]
+      },
+      opt: {
+        title: "no_false_sharing.c (Optimized — alignas(64) padding)",
+        totalLabel: "~32 ms (9.7× faster!)",
+        lines: [
+          { ln: 1, code: "#include <stdalign.h>" },
+          { ln: 2, code: "struct Counters {" },
+          { ln: 3, code: "  alignas(64) long a; // own 64-byte cache line" },
+          { ln: 4, code: "  alignas(64) long b; // own 64-byte cache line" },
+          { ln: 5, code: "};" },
+          { ln: 6, code: "void *worker_a(void *_) {" },
+          { ln: 7, code: "  long local = 0;" },
+          { ln: 8, code: "  for (long i = 0; i < 50000000; i++) local++;" },
+          { ln: 9, code: "  c.a = local; // write ONCE at the end!" },
+          { ln:10, code: "}" }
+        ],
+        heat: { 3:0, 4:0, 7:0, 8:2, 9:0 },
+        lineTime: { 8:"32 ms", 9:"10 ns" },
+        steps: [
+          { ln: 8, stack:["thread_A","worker_a()"], cost:"32 ms", cum:32e6, hw:["hw-reg","hw-alu"], bus:[], kind:"cpu", scale:"reg",
+            meters:[100,0,0,0], title:"Parallel speed with zero cache invalidation", body:"Both cores run at peak rate (9.7× faster).", opt:"Independent lines." }
+        ]
+      }
+    },
+    {
       id: "eval_str_find",
-      name: "4. [Quiz] Repeated Substring Scan",
+      name: "9. [Quiz] Repeated Substring Scan",
       kind: "cpu",
       isQuiz: true,
       quiz: {
@@ -1044,8 +1307,6 @@ const DATABASE = {
         heat: { 2:0, 3:1, 4:1, 5:3, 6:0, 9:0 },
         lineTime: { 2:"1 ns", 3:"40 µs", 4:"1 ms", 5:"838 ms", 6:"10 µs", 9:"1 ns" },
         steps: [
-          { ln: 3, stack:["count_matches()"], cost:"40 µs", cum:4e4, hw:["hw-l1","hw-l2"], bus:["bus-cpu-int"], kind:"mem", scale:"l2",
-            meters:[40,60,0,0], title:"Calculate document length", body:"Scans 500KB text once.", opt:"Normal pre-check." },
           { ln: 5, stack:["count_matches()","strstr()"], cost:"838 ms", cum:838e6, hw:["hw-ram","hw-l1","hw-alu"], bus:["bus-mem","bus-cpu-int"], kind:"cpu", scale:"ram",
             meters:[90,85,0,0], title:"HOTSPOT: 5,000 rescans from index 0!", body:"Each call scans 500,000 bytes from scratch across RAM. 5,000 * 500KB = 2.5 Gigabytes scanned!", opt:"Advance search cursor so you only scan through the document once!" }
         ]
