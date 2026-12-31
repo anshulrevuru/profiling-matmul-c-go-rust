@@ -47,8 +47,6 @@ html_content = r'''<!DOCTYPE html>
     --chip-stroke: #475569;
     --bus-idle: #94a3b8;
     --shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
-    --eval-card: #f0fdf4;
-    --eval-border: #86efac;
   }
   [data-theme="dark"] {
     --bg: #0b1120;
@@ -72,8 +70,6 @@ html_content = r'''<!DOCTYPE html>
     --chip-stroke: #64748b;
     --bus-idle: #334155;
     --shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
-    --eval-card: #062e1a;
-    --eval-border: #166534;
   }
   * { box-sizing: border-box; }
   body {
@@ -124,25 +120,6 @@ html_content = r'''<!DOCTYPE html>
   .lang-btn.active.c { background: var(--c-color); color: #fff; }
   .lang-btn.active.go { background: var(--go-color); color: #fff; }
   .lang-btn.active.rust { background: var(--rust-color); color: #fff; }
-
-  .eval-mode-toggle {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 6px 12px;
-    border-radius: 8px;
-    background: var(--surface-2);
-    border: 1px solid var(--border);
-    font-size: 0.82rem;
-    font-weight: 700;
-    cursor: pointer;
-    transition: all 0.2s;
-  }
-  .eval-mode-toggle.active {
-    background: #16a34a;
-    color: #fff;
-    border-color: #15803d;
-  }
 
   .tabs-wrapper {
     background: var(--surface);
@@ -202,14 +179,6 @@ html_content = r'''<!DOCTYPE html>
   [data-theme="dark"] .tab.active {
     box-shadow: 0 -2px 10px rgba(96, 165, 250, 0.2), inset 0 2px 0 var(--accent);
   }
-  .tab.eval-tab {
-    border-color: #86efac;
-  }
-  .tab.eval-tab.active {
-    border-top-color: #16a34a !important;
-    color: #16a34a !important;
-    box-shadow: 0 -2px 6px rgba(22, 163, 74, 0.15), inset 0 2px 0 #16a34a;
-  }
   .dot { width: 9px; height: 9px; border-radius: 999px; display: inline-block; }
 
   .container {
@@ -260,171 +229,6 @@ html_content = r'''<!DOCTYPE html>
     color: var(--accent);
   }
   .speed-wrap { display: flex; align-items: center; gap: 6px; font-size: 0.78rem; color: var(--muted); }
-
-  /* Quiz Mode hides tutorial-only debugger controls, spoilers, and bottom scale */
-  body.quiz-mode .controls-bar,
-  body.quiz-mode .stack-box,
-  body.quiz-mode .explain-card,
-  body.quiz-mode .meters,
-  body.quiz-mode .summary-strip,
-  body.quiz-mode .scale-card {
-    display: none !important;
-  }
-
-  /* Ranked Line Checkboxes in Quiz Mode */
-  .quiz-rank-cell {
-    display: none;
-    align-items: center;
-    justify-content: center;
-  }
-  body.quiz-mode .code-line {
-    grid-template-columns: 34px 32px 1fr 76px 54px;
-  }
-  body.quiz-mode .quiz-rank-cell {
-    display: flex;
-  }
-  .rank-box {
-    width: 22px;
-    height: 22px;
-    border-radius: 6px;
-    border: 2px solid var(--border);
-    background: var(--surface);
-    color: var(--text-muted);
-    font-size: 0.75rem;
-    font-weight: 800;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: all 0.15s;
-  }
-  .code-line:hover .rank-box {
-    border-color: var(--accent);
-  }
-  .rank-box.ranked {
-    background: #16a34a;
-    border-color: #15803d;
-    color: #fff;
-    box-shadow: 0 1px 4px rgba(22, 163, 74, 0.35);
-  }
-  .rank-box.rank-1 {
-    background: #dc2626;
-    border-color: #b91c1c;
-    box-shadow: 0 1px 4px rgba(220, 38, 38, 0.35);
-  }
-  .rank-box.rank-2 {
-    background: #d97706;
-    border-color: #b45309;
-    box-shadow: 0 1px 4px rgba(217, 119, 6, 0.35);
-  }
-  .rank-summary-pills {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    align-items: center;
-    min-height: 32px;
-  }
-  .rank-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 3px 9px;
-    border-radius: 999px;
-    font-size: 0.78rem;
-    font-weight: 700;
-    background: var(--surface-2);
-    border: 1px solid var(--border);
-  }
-  .rank-pill.r1 { border-color: #dc2626; color: #dc2626; }
-  .rank-pill.r2 { border-color: #d97706; color: #d97706; }
-  .rank-pill.r3 { border-color: #16a34a; color: #16a34a; }
-
-  /* Interactive Evaluation Quiz Layer Banner */
-  .eval-layer-banner {
-    display: none;
-    background: var(--eval-card);
-    border: 2px solid var(--eval-border);
-    border-radius: 10px;
-    padding: 14px 18px;
-    margin-bottom: 16px;
-    box-shadow: var(--shadow);
-  }
-  .eval-layer-banner.visible { display: block; }
-  .eval-title {
-    font-size: 1rem;
-    font-weight: 800;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 8px;
-  }
-  .eval-desc { font-size: 0.88rem; margin-bottom: 12px; }
-  .eval-inputs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 16px;
-    align-items: flex-start;
-    background: var(--surface);
-    padding: 12px 14px;
-    border-radius: 8px;
-    border: 1px solid var(--border);
-  }
-  .eval-group { display: flex; flex-direction: column; gap: 6px; min-width: 170px; }
-  .eval-group label { font-size: 0.78rem; font-weight: 700; text-transform: uppercase; color: var(--muted); }
-  .eval-group select, .eval-group input {
-    padding: 6px 10px;
-    border-radius: 6px;
-    border: 1px solid var(--border);
-    background: var(--surface-2);
-    color: var(--text);
-    font-size: 0.88rem;
-  }
-  .hw-checkboxes {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-    gap: 6px;
-    flex: 1;
-  }
-  .hw-check-label {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 0.8rem;
-    cursor: pointer;
-    background: var(--surface-2);
-    padding: 4px 8px;
-    border-radius: 6px;
-    border: 1px solid var(--border-soft);
-  }
-  .hw-check-label:hover { border-color: var(--accent); }
-  .eval-result-box {
-    margin-top: 12px;
-    padding: 12px 14px;
-    border-radius: 8px;
-    display: none;
-    font-size: 0.88rem;
-  }
-  .eval-result-box.correct {
-    display: block;
-    background: #ecfdf5;
-    border: 1px solid #6ee7b7;
-    color: #065f46;
-  }
-  [data-theme="dark"] .eval-result-box.correct {
-    background: #064e3b;
-    border-color: #059669;
-    color: #a7f3d0;
-  }
-  .eval-result-box.incorrect {
-    display: block;
-    background: #fef2f2;
-    border: 1px solid #fca5a5;
-    color: #991b1b;
-  }
-  [data-theme="dark"] .eval-result-box.incorrect {
-    background: #7f1d1d;
-    border-color: #dc2626;
-    color: #fecaca;
-  }
 
   .workspace {
     display: grid;
@@ -482,10 +286,6 @@ html_content = r'''<!DOCTYPE html>
     outline: 1px solid var(--accent);
     outline-offset: -1px;
     font-weight: 600;
-  }
-  .code-line.quiz-target {
-    border-left-color: #16a34a !important;
-    background: rgba(34, 197, 94, 0.15) !important;
   }
   .ln { color: var(--code-ln); text-align: right; user-select: none; }
   .src { white-space: pre; overflow: hidden; text-overflow: ellipsis; }
@@ -670,11 +470,6 @@ html_content = r'''<!DOCTYPE html>
         <button class="lang-btn rust" data-lang="rust" type="button">Rust</button>
       </div>
 
-      <!-- Evaluation Layer Toggle -->
-      <button class="eval-mode-toggle" id="btnEvalMode" type="button" title="Interactive student quiz mode">
-        <span>🎓 Student Quiz Mode: OFF</span>
-      </button>
-
       <button class="btn toggle-on" id="btnHeatmap" type="button">Heatmap: ON</button>
       <button class="btn toggle-on" id="btnHwHighlights" type="button" title="Hide highlights for self-assessment (M)">HW Lights: ON</button>
       <button class="btn" id="btnOptimize" type="button">Show Optimized Code</button>
@@ -685,7 +480,7 @@ html_content = r'''<!DOCTYPE html>
 
   <div class="tabs-wrapper">
     <div class="tabs-label">
-      <span>Scenarios &amp; Evaluation Benchmarks</span>
+      <span>Scenarios</span>
       <span style="font-size:0.75rem; text-transform:none; color:var(--muted); font-weight:normal;">Switch programs below</span>
     </div>
     <div class="tabs" id="tabs"></div>
@@ -693,43 +488,6 @@ html_content = r'''<!DOCTYPE html>
 
   <div class="container">
     <div class="panel">
-      <!-- INTERACTIVE EVALUATION QUIZ LAYER -->
-      <div class="eval-layer-banner" id="evalLayer">
-        <div class="eval-title">
-          <span>🎯 Student Self-Assessment: Spot Hotspot &amp; Activated Hardware</span>
-          <span style="font-size:0.8rem; font-weight:600; color:#15803d;" id="quizStatusText">Question 1 / 1</span>
-        </div>
-        <div class="eval-desc" id="quizQuestionText">
-          Click lines in the program below in order of time consumed (<strong>1</strong> = most time-consuming, <strong>2</strong> = second, etc.), check the activated hardware units, then click <strong>Check Answer</strong>.
-        </div>
-        <div class="eval-inputs">
-          <div class="eval-group" style="min-width: 220px;">
-            <label>1. Selected Hotspot Ranking (Click Code Lines):</label>
-            <div class="rank-summary-pills" id="quizRankSummary">
-              <span style="font-size:0.8rem; color:var(--muted);">Click lines in the code pane below...</span>
-            </div>
-            <button class="btn" id="btnClearQuiz" type="button" style="align-self:flex-start; padding:4px 10px; font-size:0.76rem;">Clear Selection</button>
-          </div>
-          <div class="eval-group" style="flex:1;">
-            <label>2. Activated Hardware Units:</label>
-            <div class="hw-checkboxes">
-              <label class="hw-check-label"><input type="checkbox" name="hwUnit" value="reg"> Registers (~0.3 ns)</label>
-              <label class="hw-check-label"><input type="checkbox" name="hwUnit" value="alu"> ALU / SIMD (~0.5 ns)</label>
-              <label class="hw-check-label"><input type="checkbox" name="hwUnit" value="cu"> Branch / CU (~5 ns)</label>
-              <label class="hw-check-label"><input type="checkbox" name="hwUnit" value="l1"> L1 / L2 Cache (~1-4 ns)</label>
-              <label class="hw-check-label"><input type="checkbox" name="hwUnit" value="ram"> L3 / Main RAM (~100 ns)</label>
-              <label class="hw-check-label"><input type="checkbox" name="hwUnit" value="chipset"> Syscall Bridge (~500 ns)</label>
-              <label class="hw-check-label"><input type="checkbox" name="hwUnit" value="disk"> NVMe SSD / Disk (~100 µs)</label>
-              <label class="hw-check-label"><input type="checkbox" name="hwUnit" value="io"> Console / Net I/O (~10 ms)</label>
-            </div>
-          </div>
-          <div class="eval-group" style="align-self: center;">
-            <button class="btn primary" id="btnCheckAnswer" type="button" style="padding:10px 18px; font-size:0.9rem;">Check Answer</button>
-          </div>
-        </div>
-        <div class="eval-result-box" id="evalResult"></div>
-      </div>
-
       <div class="controls-bar">
         <div class="btn-group">
           <button class="btn" id="btnReset" type="button" title="Reset to line 1">⟲ Reset</button>
@@ -1508,9 +1266,8 @@ const DATABASE = {
 
     {
       id: "eval_str_find",
-      name: "9. [Quiz] Repeated Substring Scan",
+      name: "9. Repeated Substring Scan",
       kind: "cpu",
-      isQuiz: true,
       quiz: {
         hotLn: 5,
         hw: ["ram", "l1", "alu"],
@@ -1745,9 +1502,8 @@ const DATABASE = {
 
     {
       id: "eval_go_chan",
-      name: "3. [Quiz] Unbuffered Channel Lock Contention",
+      name: "3. Unbuffered Channel Lock Contention",
       kind: "io",
-      isQuiz: true,
       quiz: {
         hotLn: 5,
         hw: ["cu", "ram"],
@@ -1896,9 +1652,8 @@ const DATABASE = {
 
     {
       id: "eval_rust_clone",
-      name: "2. [Quiz] Accidental Deep Heap Cloning",
+      name: "2. Accidental Deep Heap Cloning",
       kind: "mem",
-      isQuiz: true,
       quiz: {
         hotLn: 5,
         hw: ["ram", "cu"],
@@ -1973,9 +1728,6 @@ let state = {
   opt: false,
   heatmap: true,
   hwHighlights: true,
-  evalMode: false,
-  quizSelectedLines: [],
-  quizSubmitted: false,
   stepIdx: 0,
   timer: null
 };
@@ -2012,9 +1764,8 @@ function renderTabs() {
   const tabsEl = document.getElementById("tabs");
   tabsEl.innerHTML = list.map(s => {
     const isAct = s.id === state.scnId;
-    const isQuiz = !!s.isQuiz;
     const dotColor = s.kind === "cpu" ? "var(--cpu)" : (s.kind === "mem" ? "var(--mem)" : (s.kind === "disk" ? "var(--disk)" : "var(--io)"));
-    return `<button class="tab ${isAct ? "active" : ""} ${isQuiz ? "eval-tab" : ""}" data-id="${s.id}" type="button" role="tab" aria-selected="${isAct ? "true" : "false"}">
+    return `<button class="tab ${isAct ? "active" : ""}" data-id="${s.id}" type="button" role="tab" aria-selected="${isAct ? "true" : "false"}">
       <span class="dot" style="background:${dotColor}"></span>${s.name}
     </button>`;
   }).join("");
@@ -2025,7 +1776,6 @@ function renderTabs() {
       stopPlay();
       state.scnId = b.dataset.id;
       state.stepIdx = 0;
-      resetQuizState();
       updateTabSelection();
       render();
     });
@@ -2043,74 +1793,28 @@ function renderScale(activeId) {
   `).join("");
 }
 
-function resetQuizState() {
-  state.quizSelectedLines = [];
-  state.quizSubmitted = false;
-  document.querySelectorAll('input[name="hwUnit"]').forEach(cb => cb.checked = false);
-  const resBox = document.getElementById("evalResult");
-  if (resBox) {
-    resBox.className = "eval-result-box";
-    resBox.innerHTML = "";
-  }
-}
-
-function updateQuizLayer() {
-  const scn = currentScenario();
-  const banner = document.getElementById("evalLayer");
-
-  if (!state.evalMode) {
-    banner.classList.remove("visible");
-    return;
-  }
-  banner.classList.add("visible");
-
-  const summary = document.getElementById("quizRankSummary");
-  if (summary) {
-    if (state.quizSelectedLines.length === 0) {
-      summary.innerHTML = `<span style="font-size:0.8rem; color:var(--muted);">Click lines in the code pane below...</span>`;
-    } else {
-      summary.innerHTML = state.quizSelectedLines.map((ln, idx) =>
-        `<span class="rank-pill">${idx + 1}${idx === 0 ? "st" : idx === 1 ? "nd" : idx === 2 ? "rd" : "th"}: Line ${ln}</span>`
-      ).join("");
-    }
-  }
-
-  if (scn.quiz) {
-    document.getElementById("quizStatusText").textContent = `Quiz Target: ${scn.name}`;
-    document.getElementById("quizQuestionText").innerHTML =
-      `<strong>Scenario:</strong> <em>${scn.unopt.title}</em>. ` +
-      `Click lines in the program below in order of time consumed (<strong>1</strong> = most time-consuming, <strong>2</strong> = second, etc.), check the activated hardware units, then click <strong>Check Answer</strong>.`;
-  }
-}
-
 function render() {
-  document.body.classList.toggle("quiz-mode", state.evalMode);
   const scn = currentScenario();
-  const data = state.evalMode ? scn.unopt : activeData();
+  const data = activeData();
   const step = data.steps[state.stepIdx] || data.steps[0];
   document.getElementById("codeTitle").textContent = data.title;
-  document.getElementById("kScnTotal").textContent = state.evalMode && !state.quizSubmitted ? "Quiz Active" : data.totalLabel;
+  document.getElementById("kScnTotal").textContent = data.totalLabel;
 
-  const showHeat = state.heatmap && (!state.evalMode || state.quizSubmitted);
-
-  // Code lines + heatmap + quiz rank checkboxes
+  // Code lines + heatmap
   const codeView = document.getElementById("codeView");
   codeView.setAttribute("tabindex", "0");
   codeView.innerHTML = data.lines.map(l => {
     const h = data.heat[l.ln] || 0;
-    const isCur = !state.evalMode && (l.ln === step.ln);
-    const rank = state.quizSelectedLines.indexOf(l.ln) + 1;
-    const rankCls = rank === 1 ? "ranked rank-1" : rank === 2 ? "ranked rank-2" : rank > 0 ? "ranked" : "";
-    const cls = `code-line ${showHeat ? "hm-" + h : "hm-0"} ${isCur ? "current" : ""}`;
+    const isCur = l.ln === step.ln;
+    const cls = `code-line ${state.heatmap ? "hm-" + h : "hm-0"} ${isCur ? "current" : ""}`;
     const barW = h === 3 ? 100 : h === 2 ? 62 : h === 1 ? 26 : 0;
     const barC = h === 3 ? "#ef4444" : h === 2 ? "#f59e0b" : "#3b82f6";
     const t = data.lineTime[l.ln] || "";
     return `<div class="${cls}" data-ln="${l.ln}">
-      <span class="quiz-rank-cell"><span class="rank-box ${rankCls}">${rank > 0 ? rank : ""}</span></span>
       <span class="ln">${l.ln}</span>
       <span class="src">${l.code.replace(/&/g,"&amp;").replace(/</g,"&lt;")}</span>
-      <span class="time-pill">${showHeat ? t : ""}</span>
-      <span class="heat-bar">${showHeat ? `<div class="heat-fill" style="width:${barW}%;background:${barC}"></div>` : ""}</span>
+      <span class="time-pill">${state.heatmap ? t : ""}</span>
+      <span class="heat-bar">${state.heatmap ? `<div class="heat-fill" style="width:${barW}%;background:${barC}"></div>` : ""}</span>
     </div>`;
   }).join("");
 
@@ -2118,16 +1822,6 @@ function render() {
     el.addEventListener("click", () => {
       codeView.focus();
       const ln = Number(el.dataset.ln);
-      if (state.evalMode) {
-        const pos = state.quizSelectedLines.indexOf(ln);
-        if (pos >= 0) {
-          state.quizSelectedLines.splice(pos, 1);
-        } else {
-          state.quizSelectedLines.push(ln);
-        }
-        render();
-        return;
-      }
       const idx = data.steps.findIndex(s => s.ln === ln);
       if (idx >= 0) { state.stepIdx = idx; render(); }
     });
@@ -2177,19 +1871,7 @@ function render() {
   document.querySelectorAll(".bus").forEach(el => {
     el.classList.remove("active-cpu","active-mem","active-disk","active-io");
   });
-  if (state.evalMode) {
-    if (state.quizSubmitted && scn.quiz) {
-      const hotStep = data.steps.find(s => s.ln === scn.quiz.hotLn) || step;
-      const actCls = "active-" + hotStep.kind;
-      hotStep.hw.forEach(id => { const el = document.getElementById(id); if (el) el.classList.add(actCls); });
-      hotStep.bus.forEach(id => { const el = document.getElementById(id); if (el) el.classList.add(actCls); });
-      document.getElementById("hwTooltip").innerHTML =
-        `<strong>Hotspot Hardware Revealed (Line ${scn.quiz.hotLn}):</strong> ${hotStep.title}.`;
-    } else {
-      document.getElementById("hwTooltip").innerHTML =
-        "<strong>Student Quiz Mode:</strong> Click lines in order of time consumed, check the activated hardware units above, and click <em>Check Answer</em>.";
-    }
-  } else if (state.hwHighlights) {
+  if (state.hwHighlights) {
     const actCls = "active-" + step.kind;
     step.hw.forEach(id => { const el = document.getElementById(id); if (el) el.classList.add(actCls); });
     step.bus.forEach(id => { const el = document.getElementById(id); if (el) el.classList.add(actCls); });
@@ -2207,10 +1889,8 @@ function render() {
   document.getElementById("btnHeatmap").textContent = `Heatmap: ${state.heatmap ? "ON" : "OFF"}`;
   document.getElementById("btnHeatmap").classList.toggle("toggle-on", state.heatmap);
   const btnHw = document.getElementById("btnHwHighlights");
-  btnHw.textContent = state.hwHighlights ? "HW Lights: ON" : "HW Lights: OFF (Quiz)";
+  btnHw.textContent = state.hwHighlights ? "HW Lights: ON" : "HW Lights: OFF";
   btnHw.classList.toggle("toggle-on", state.hwHighlights);
-
-  updateQuizLayer();
 }
 
 function stopPlay() {
@@ -2251,70 +1931,6 @@ function stepOut() {
   render();
 }
 
-// Clear Quiz Selection
-document.getElementById("btnClearQuiz").addEventListener("click", () => {
-  resetQuizState();
-  render();
-});
-
-// Check Answer Handler for Quiz Layer
-document.getElementById("btnCheckAnswer").addEventListener("click", () => {
-  const scn = currentScenario();
-  if (!scn.quiz) return;
-
-  const selLines = state.quizSelectedLines;
-  const selectedHw = Array.from(document.querySelectorAll('input[name="hwUnit"]:checked')).map(cb => cb.value);
-  const resBox = document.getElementById("evalResult");
-
-  if (selLines.length === 0) {
-    resBox.className = "eval-result-box incorrect";
-    resBox.innerHTML = `<strong>⚠️ Incomplete selection:</strong> Click at least one line in the code preview below to rank the bottleneck.`;
-    return;
-  }
-  if (selectedHw.length === 0) {
-    resBox.className = "eval-result-box incorrect";
-    resBox.innerHTML = `<strong>⚠️ Incomplete selection:</strong> Please check at least one activated Hardware Unit.`;
-    return;
-  }
-
-  const primaryLn = selLines[0];
-  const isLineCorrect = primaryLn === scn.quiz.hotLn;
-  const matchedHw = scn.quiz.hw.filter(h => selectedHw.includes(h));
-  const missedHw = scn.quiz.hw.filter(h => !selectedHw.includes(h));
-  const extraHw = selectedHw.filter(h => !scn.quiz.hw.includes(h));
-  const isHwGood = matchedHw.length > 0 && missedHw.length === 0;
-
-  const rankStr = selLines.map((ln, idx) => `#${idx + 1}: Line ${ln}`).join(", ");
-  const hwSummary = `Matched: ${matchedHw.length ? matchedHw.join(", ") : "none"}` +
-    (missedHw.length ? ` · Missed: ${missedHw.join(", ")}` : "") +
-    (extraHw.length ? ` · Extra: ${extraHw.join(", ")}` : "");
-
-  if (isLineCorrect && isHwGood) {
-    resBox.className = "eval-result-box correct";
-    resBox.innerHTML = `
-      <div style="font-size:1.02rem; font-weight:800; margin-bottom:6px;">🎉 Excellent Analysis! Spot on!</div>
-      <p style="margin:0 0 6px;"><strong>Your Ranking:</strong> ${rankStr} — <strong>Line ${primaryLn}</strong> is indeed the #1 hotspot.</p>
-      <p style="margin:0 0 6px;"><strong>Hardware Check:</strong> ${hwSummary}</p>
-      <p style="margin:0 0 8px;"><strong>Why:</strong> ${scn.quiz.explanation}</p>
-      <div style="background:rgba(255,255,255,0.4); padding:6px 10px; border-radius:6px;"><strong>💡 Suggested Optimization:</strong> ${scn.quiz.optTip}</div>
-    `;
-  } else {
-    resBox.className = "eval-result-box incorrect";
-    resBox.innerHTML = `
-      <div style="font-size:1rem; font-weight:800; margin-bottom:4px;">🧐 ${isLineCorrect && matchedHw.length > 0 ? "Partially Correct — Review Hardware!" : "Not Quite — Let's Examine Deeper:"}</div>
-      <p style="margin:0 0 6px;"><strong>Your Ranking:</strong> ${rankStr} — ${isLineCorrect ? `✅ Line ${primaryLn} is the #1 hotspot!` : `❌ Line ${primaryLn} is not the primary bottleneck. (Expected #1: <strong>Line ${scn.quiz.hotLn}</strong>)`}</p>
-      <p style="margin:0 0 6px;"><strong>Hardware Check:</strong> ${hwSummary} (Expected: <code>${scn.quiz.hw.join(", ")}</code>)</p>
-      <p style="margin:0 0 6px;"><strong>Teacher Tip:</strong> ${scn.quiz.hint}</p>
-      <p style="margin:0 0 8px;"><strong>Why:</strong> ${scn.quiz.explanation}</p>
-      <div style="background:rgba(255,255,255,0.4); padding:6px 10px; border-radius:6px;"><strong>💡 Suggested Optimization:</strong> ${scn.quiz.optTip}</div>
-    `;
-  }
-
-  state.quizSubmitted = true;
-  state.hwHighlights = true;
-  render();
-});
-
 // Language Switcher
 document.querySelectorAll(".lang-btn").forEach(btn => {
   btn.addEventListener("click", () => {
@@ -2324,25 +1940,9 @@ document.querySelectorAll(".lang-btn").forEach(btn => {
     state.lang = btn.dataset.lang;
     state.scnId = DATABASE[state.lang][0].id;
     state.stepIdx = 0;
-    resetQuizState();
     renderTabs();
     render();
   });
-});
-
-// Quiz Mode Toggle
-const btnEval = document.getElementById("btnEvalMode");
-btnEval.addEventListener("click", () => {
-  state.evalMode = !state.evalMode;
-  btnEval.classList.toggle("active", state.evalMode);
-  btnEval.querySelector("span").textContent = state.evalMode ? "🎓 Student Quiz Mode: ON" : "🎓 Student Quiz Mode: OFF";
-  resetQuizState();
-  if (state.evalMode) {
-    state.hwHighlights = false; // Hide lights in quiz mode until Check Answer
-  } else {
-    state.hwHighlights = true;
-  }
-  render();
 });
 
 // Keyboard shortcuts
@@ -2371,8 +1971,6 @@ document.addEventListener("keydown", (e) => {
   } else if (e.key.toLowerCase() === "m") {
     state.hwHighlights = !state.hwHighlights;
     render();
-  } else if (e.key.toLowerCase() === "q") {
-    btnEval.click();
   } else if (e.key.toLowerCase() === "f") {
     toggleFullscreen();
   }
