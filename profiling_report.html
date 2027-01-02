@@ -1001,133 +1001,133 @@ for ii in (0..N step B):
     <!-- 10. INTERVIEW Q&A -->
         <!-- 10. TEN COMMANDMENTS OF HIGH-PERFORMANCE C -->
     <section id="commandments">
-      <h2>10. Points to Remember: 10 Commandments of High-Performance C Coding</h2>
-      <p>Mastering C performance requires respecting hardware limits (CPU caches, pipelining, memory hierarchy, and system boundaries). Each commandment below includes the rule, hardware rationale, a visual hardware diagram, and a concrete code example:</p>
+      <h2>10. Points to Remember: 10 Simple Rules for Fast C Code</h2>
+      <p>Written for beginners and 0–2 year developers: writing fast C code is mostly about respecting how computer hardware works (fast CPU memory vs. slow main RAM, and avoiding extra trips to the OS). Each rule below uses simple words, a hardware picture, and a short code example:</p>
 
       <div class="cmd-list">
 
-        <!-- 1. Spatial and Temporal Locality -->
+        <!-- 1. Read memory in order -->
         <div class="cmd-card">
-          <h3>1. Respect Spatial and Temporal Locality</h3>
-          <p class="cmd-rule"><strong>Rule:</strong> Access memory sequentially (stride-1) whenever possible so hardware prefetchers load adjacent cache lines.</p>
-          <p class="cmd-exp"><strong>Explanation:</strong> Accessing RAM takes ~60–100 ns (~300 clock cycles), whereas L1 cache takes ~1 ns. Stride-1 access maximizes 64-byte cache-line reuse, while random or column-stride traversal causes constant cache misses and stalls the CPU pipeline waiting for DRAM.</p>
+          <h3>1. Read Memory in Order, Side by Side</h3>
+          <p class="cmd-rule"><strong>Rule:</strong> Read array items one after another in order (row by row), instead of jumping around in memory.</p>
+          <p class="cmd-exp"><strong>Why:</strong> Reading from main RAM is very slow (~100 ns). When you read 1 number, the CPU brings a whole 64-byte row of neighbors into its tiny fast memory (cache, ~1 ns). Reading neighbors in order is super fast; jumping far away wastes time waiting for RAM.</p>
           <div class="cmd-split">
             <div class="cmd-visual">
-              <div class="cmd-visual-title">Hardware View: 64-Byte Cache Line vs. Stride-N Miss</div>
+              <div class="cmd-visual-title">Hardware Picture: Reading Neighbors vs. Jumping Far</div>
               <svg viewBox="0 0 420 140" xmlns="http://www.w3.org/2000/svg">
                 <rect x="6" y="8" width="408" height="56" rx="6" fill="#064e3b" fill-opacity="0.12" stroke="#10b981"/>
-                <text x="14" y="25" font-size="11" font-weight="700" fill="#10b981">Stride-1 (Row-Major): 1 DRAM fetch serves 8 doubles (~1 ns/elem)</text>
+                <text x="14" y="25" font-size="11" font-weight="700" fill="#10b981">In Order (Row by Row): 1 trip to RAM brings 8 numbers (~1 ns each)</text>
                 <rect x="14" y="32" width="46" height="22" rx="3" fill="#10b981"/><text x="37" y="47" font-size="10" text-anchor="middle" fill="#fff" font-weight="700">A[0][0]</text>
                 <rect x="64" y="32" width="46" height="22" rx="3" fill="#10b981"/><text x="87" y="47" font-size="10" text-anchor="middle" fill="#fff" font-weight="700">A[0][1]</text>
                 <rect x="114" y="32" width="46" height="22" rx="3" fill="#10b981"/><text x="137" y="47" font-size="10" text-anchor="middle" fill="#fff" font-weight="700">A[0][2]</text>
                 <rect x="164" y="32" width="46" height="22" rx="3" fill="#10b981"/><text x="187" y="47" font-size="10" text-anchor="middle" fill="#fff" font-weight="700">A[0][3]</text>
-                <text x="225" y="47" font-size="11" fill="#10b981" font-weight="700">→ All in L1 Cache Line!</text>
+                <text x="225" y="47" font-size="11" fill="#10b981" font-weight="700">→ Ready in fast CPU memory!</text>
 
                 <rect x="6" y="74" width="408" height="58" rx="6" fill="#7f1d1d" fill-opacity="0.12" stroke="#ef4444"/>
-                <text x="14" y="91" font-size="11" font-weight="700" fill="#ef4444">Stride-N (Column-Major): Every read jumps 8 KiB → DRAM Stall (~100 ns)</text>
+                <text x="14" y="91" font-size="11" font-weight="700" fill="#ef4444">Jumping (Column by Column): Every step jumps 8 KB → Slow RAM (~100 ns)</text>
                 <rect x="14" y="98" width="46" height="22" rx="3" fill="#ef4444"/><text x="37" y="113" font-size="10" text-anchor="middle" fill="#fff" font-weight="700">A[0][0]</text>
-                <rect x="64" y="98" width="46" height="22" rx="3" fill="#94a3b8" fill-opacity="0.3" stroke="#94a3b8"/><text x="87" y="113" font-size="9" text-anchor="middle" fill="#94a3b8">unused</text>
+                <rect x="64" y="98" width="46" height="22" rx="3" fill="#94a3b8" fill-opacity="0.3" stroke="#94a3b8"/><text x="87" y="113" font-size="9" text-anchor="middle" fill="#94a3b8">skipped</text>
                 <text x="122" y="113" font-size="12" fill="#ef4444" font-weight="700">··· 8 KB ···</text>
                 <rect x="190" y="98" width="46" height="22" rx="3" fill="#ef4444"/><text x="213" y="113" font-size="10" text-anchor="middle" fill="#fff" font-weight="700">A[1][0]</text>
-                <text x="246" y="113" font-size="11" fill="#ef4444" font-weight="700">✗ Cache Miss!</text>
+                <text x="246" y="113" font-size="11" fill="#ef4444" font-weight="700">✗ Must wait for RAM!</text>
               </svg>
             </div>
             <div class="cmd-code-stack">
               <div class="cmd-snippet">
-                <div class="cmd-snippet-hdr bad">✗ Bad: Column-major jump (Stride-N)</div>
+                <div class="cmd-snippet-hdr bad">✗ Slow: Jumping across rows</div>
                 <pre><code>for (int j = 0; j &lt; N; j++)
   for (int i = 0; i &lt; N; i++)
-    sum += A[i][j]; // jumps N*8 bytes each step</code></pre>
+    sum += A[i][j]; // jumps far on every step</code></pre>
               </div>
               <div class="cmd-snippet">
-                <div class="cmd-snippet-hdr good">✓ Good: Sequential row-major (Stride-1)</div>
+                <div class="cmd-snippet-hdr good">✓ Fast: Reading side by side</div>
                 <pre><code>for (int i = 0; i &lt; N; i++)
   for (int j = 0; j &lt; N; j++)
-    sum += A[i][j]; // hits L1 cache prefetcher</code></pre>
+    sum += A[i][j]; // reads neighbors in order</code></pre>
               </div>
             </div>
           </div>
         </div>
 
-        <!-- 2. Profile Before Optimizing -->
+        <!-- 2. Measure first -->
         <div class="cmd-card">
-          <h3>2. Profile Before Optimizing (Never Guess)</h3>
-          <p class="cmd-rule"><strong>Rule:</strong> Always use profilers (<code>perf</code>, <code>samply</code>, <code>valgrind</code>, <code>pprof</code>) to measure where CPU cycles actually go before rewriting code.</p>
-          <p class="cmd-exp"><strong>Explanation:</strong> Human intuition is notoriously misleading regarding bottlenecks. By Amdahl's Law, optimizing code that accounts for only 1% of execution time yields negligible speedups while wasting engineering effort.</p>
+          <h3>2. Measure First, Do Not Guess</h3>
+          <p class="cmd-rule"><strong>Rule:</strong> Always run a profiler tool (<code>perf</code>, <code>samply</code>, <code>valgrind</code>, <code>pprof</code>) to see which function is slow before you change any code.</p>
+          <p class="cmd-exp"><strong>Why:</strong> It is easy to guess wrong. Usually, 95% of the time is spent in just one small loop. If you speed up a part that only takes 1% of the time, the whole program will barely get faster.</p>
           <div class="cmd-split">
             <div class="cmd-visual">
-              <div class="cmd-visual-title">Hardware Sampling View: Where CPU Cycles Actually Go</div>
+              <div class="cmd-visual-title">Where Your Program Spends Its Time</div>
               <svg viewBox="0 0 420 120" xmlns="http://www.w3.org/2000/svg">
-                <text x="10" y="20" font-size="11" font-weight="700" fill="currentColor">Program Execution Breakdown (100% CPU Samples)</text>
+                <text x="10" y="20" font-size="11" font-weight="700" fill="currentColor">Total Program Time (100%)</text>
                 <rect x="10" y="30" width="340" height="28" rx="4" fill="#ef4444"/>
-                <text x="180" y="48" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">matmul_naive() — 95% (Optimize HERE!)</text>
+                <text x="180" y="48" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">matmul_naive() — 95% (Fix THIS part!)</text>
                 <rect x="352" y="30" width="38" height="28" rx="4" fill="#f59e0b"/>
                 <text x="371" y="48" font-size="9" font-weight="700" text-anchor="middle" fill="#fff">4%</text>
                 <rect x="392" y="30" width="18" height="28" rx="4" fill="#64748b"/>
                 <text x="401" y="48" font-size="9" font-weight="700" text-anchor="middle" fill="#fff">1%</text>
-                <text x="10" y="80" font-size="10.5" fill="#10b981" font-weight="700">✓ 10× speedup on 95% hotspot → ~6.9× total speedup</text>
-                <text x="10" y="100" font-size="10.5" fill="#ef4444" font-weight="700">✗ 10× speedup on 1% I/O setup → 1.009× total speedup (wasted effort)</text>
+                <text x="10" y="80" font-size="10.5" fill="#10b981" font-weight="700">✓ Make the 95% part 10× faster → whole app is ~7× faster</text>
+                <text x="10" y="100" font-size="10.5" fill="#ef4444" font-weight="700">✗ Make the 1% part 10× faster → whole app is only 1.01× faster</text>
               </svg>
             </div>
             <div class="cmd-code-stack">
               <div class="cmd-snippet">
-                <div class="cmd-snippet-hdr info">Profiler Workflow (Linux perf / Windows samply)</div>
-                <pre><code># 1. Compile with debug symbols + optimization
+                <div class="cmd-snippet-hdr info">How to Measure in 2 Commands</div>
+                <pre><code># 1. Build with debug info (-g) and optimization (-O2)
 gcc -O2 -g matmul.c -o matmul
-# 2. Sample CPU hardware performance counters
+# 2. Record where the CPU spends time
 perf record -F 999 -g ./matmul
-perf report   # Reveals exact hot function &amp; line</code></pre>
+perf report   # Shows the exact slow function &amp; line</code></pre>
               </div>
             </div>
           </div>
         </div>
 
-        <!-- 3. Eliminate Unpredictable Branches -->
+        <!-- 3. Avoid random if/else -->
         <div class="cmd-card">
-          <h3>3. Eliminate Unpredictable Branches in Hot Loops</h3>
-          <p class="cmd-rule"><strong>Rule:</strong> Use branchless arithmetic masks or conditional moves (<code>cmov</code>) instead of unpredictable <code>if/else</code> statements.</p>
-          <p class="cmd-exp"><strong>Explanation:</strong> Branch mispredictions flush the CPU's 15–20 stage instruction pipeline, incurring a ~15–20 cycle penalty (~5 ns) every time the branch predictor guesses wrong. Branchless code keeps the pipeline full.</p>
+          <h3>3. Avoid Random <code>if/else</code> Inside Big Loops</h3>
+          <p class="cmd-rule"><strong>Rule:</strong> When a loop runs millions of times on random data, replace unpredictable <code>if/else</code> checks with simple math.</p>
+          <p class="cmd-exp"><strong>Why:</strong> To stay fast, the CPU starts preparing the next lines of code before finishing the current line. If an <code>if</code> goes a random way, the CPU guesses wrong, throws away its work, and starts over (~15–20 wasted steps each time).</p>
           <div class="cmd-split">
             <div class="cmd-visual">
-              <div class="cmd-visual-title">Hardware View: CPU Pipeline Flush vs. Steady Flow</div>
+              <div class="cmd-visual-title">Hardware Picture: CPU Guessing Wrong vs. Smooth Work</div>
               <svg viewBox="0 0 420 125" xmlns="http://www.w3.org/2000/svg">
-                <text x="10" y="18" font-size="11" font-weight="700" fill="#ef4444">Branch Mispredict: Pipeline Flushed (~15-20 cycles lost)</text>
-                <rect x="10" y="25" width="60" height="22" rx="4" fill="#3b82f6"/><text x="40" y="40" font-size="10" text-anchor="middle" fill="#fff">Fetch</text>
-                <rect x="76" y="25" width="60" height="22" rx="4" fill="#3b82f6"/><text x="106" y="40" font-size="10" text-anchor="middle" fill="#fff">Decode</text>
+                <text x="10" y="18" font-size="11" font-weight="700" fill="#ef4444">Wrong Guess on `if`: CPU throws away work (~15-20 steps lost)</text>
+                <rect x="10" y="25" width="60" height="22" rx="4" fill="#3b82f6"/><text x="40" y="40" font-size="10" text-anchor="middle" fill="#fff">Read</text>
+                <rect x="76" y="25" width="60" height="22" rx="4" fill="#3b82f6"/><text x="106" y="40" font-size="10" text-anchor="middle" fill="#fff">Prepare</text>
                 <rect x="142" y="25" width="60" height="22" rx="4" fill="#ef4444"/><text x="172" y="40" font-size="10" text-anchor="middle" fill="#fff">WRONG!</text>
-                <rect x="208" y="25" width="196" height="22" rx="4" fill="#7f1d1d" fill-opacity="0.2" stroke="#ef4444" stroke-dasharray="4"/><text x="306" y="40" font-size="10" text-anchor="middle" fill="#ef4444" font-weight="700">Pipeline Stall / Flush Bubbles</text>
+                <rect x="208" y="25" width="196" height="22" rx="4" fill="#7f1d1d" fill-opacity="0.2" stroke="#ef4444" stroke-dasharray="4"/><text x="306" y="40" font-size="10" text-anchor="middle" fill="#ef4444" font-weight="700">Empty / Wasted CPU Time</text>
 
-                <text x="10" y="72" font-size="11" font-weight="700" fill="#10b981">Branchless (cmov / arithmetic): 100% Pipeline Utilization</text>
-                <rect x="10" y="79" width="72" height="22" rx="4" fill="#10b981"/><text x="46" y="94" font-size="10" text-anchor="middle" fill="#fff">Fetch</text>
-                <rect x="88" y="79" width="72" height="22" rx="4" fill="#10b981"/><text x="124" y="94" font-size="10" text-anchor="middle" fill="#fff">Decode</text>
-                <rect x="166" y="79" width="72" height="22" rx="4" fill="#10b981"/><text x="202" y="94" font-size="10" text-anchor="middle" fill="#fff">ALU/cmov</text>
-                <rect x="244" y="79" width="72" height="22" rx="4" fill="#10b981"/><text x="280" y="94" font-size="10" text-anchor="middle" fill="#fff">Writeback</text>
-                <text x="326" y="94" font-size="11" fill="#10b981" font-weight="700">✓ 0 stalls</text>
+                <text x="10" y="72" font-size="11" font-weight="700" fill="#10b981">No `if` (Simple Math): CPU works non-stop at full speed</text>
+                <rect x="10" y="79" width="72" height="22" rx="4" fill="#10b981"/><text x="46" y="94" font-size="10" text-anchor="middle" fill="#fff">Read</text>
+                <rect x="88" y="79" width="72" height="22" rx="4" fill="#10b981"/><text x="124" y="94" font-size="10" text-anchor="middle" fill="#fff">Prepare</text>
+                <rect x="166" y="79" width="72" height="22" rx="4" fill="#10b981"/><text x="202" y="94" font-size="10" text-anchor="middle" fill="#fff">Calculate</text>
+                <rect x="244" y="79" width="72" height="22" rx="4" fill="#10b981"/><text x="280" y="94" font-size="10" text-anchor="middle" fill="#fff">Save</text>
+                <text x="326" y="94" font-size="11" fill="#10b981" font-weight="700">✓ No stops</text>
               </svg>
             </div>
             <div class="cmd-code-stack">
               <div class="cmd-snippet">
-                <div class="cmd-snippet-hdr bad">✗ Bad: Unpredictable branch on random data</div>
+                <div class="cmd-snippet-hdr bad">✗ Slow: CPU guesses wrong half the time</div>
                 <pre><code>for (int i = 0; i &lt; N; i++)
-  if (data[i] &gt;= 128) sum += data[i]; // 50% mispredict!</code></pre>
+  if (data[i] &gt;= 128) sum += data[i];</code></pre>
               </div>
               <div class="cmd-snippet">
-                <div class="cmd-snippet-hdr good">✓ Good: Branchless mask (zero mispredicts)</div>
+                <div class="cmd-snippet-hdr good">✓ Fast: No `if`, just multiply by 1 or 0</div>
                 <pre><code>for (int i = 0; i &lt; N; i++)
-  sum += (data[i] &gt;= 128) * data[i]; // compiles to cmov</code></pre>
+  sum += (data[i] &gt;= 128) * data[i];</code></pre>
               </div>
             </div>
           </div>
         </div>
 
-        <!-- 4. Tile and Block for CPU Caches -->
+        <!-- 4. Break large matrices into smaller blocks -->
         <div class="cmd-card">
-          <h3>4. Tile and Block for CPU Caches</h3>
-          <p class="cmd-rule"><strong>Rule:</strong> Break large matrices or datasets into sub-blocks (e.g., 64×64) that fit entirely within L1/L2 cache.</p>
-          <p class="cmd-exp"><strong>Explanation:</strong> Without tiling, working sets larger than cache thrash L3 and RAM repeatedly. Tiling ensures data loaded into L1/L2 is reused across multiple passes before eviction.</p>
+          <h3>4. Break Large Matrices into Smaller Blocks</h3>
+          <p class="cmd-rule"><strong>Rule:</strong> Break large matrices or arrays into small blocks (like 64×64) that fit inside the CPU's fast memory (L1/L2 cache).</p>
+          <p class="cmd-exp"><strong>Why:</strong> A big matrix is too large for the CPU's tiny fast memory, so old data gets kicked out and reloaded from slow RAM again and again. A small 64×64 block stays in fast memory while the CPU finishes all its math on it.</p>
           <div class="cmd-split">
             <div class="cmd-visual">
-              <div class="cmd-visual-title">Hardware View: Working Set vs. L1/L2 Cache Capacity</div>
+              <div class="cmd-visual-title">Hardware Picture: Big Matrix vs. Small Block in Fast Memory</div>
               <svg viewBox="0 0 420 130" xmlns="http://www.w3.org/2000/svg">
                 <defs>
                   <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
@@ -1136,22 +1136,22 @@ perf report   # Reveals exact hot function &amp; line</code></pre>
                 </defs>
                 <rect x="10" y="12" width="120" height="105" rx="6" fill="#0f172a" fill-opacity="0.08" stroke="#64748b"/>
                 <text x="70" y="28" font-size="10.5" font-weight="700" text-anchor="middle" fill="currentColor">2048×2048 Matrix</text>
-                <text x="70" y="42" font-size="9.5" text-anchor="middle" fill="#ef4444">(32 MB — exceeds L3!)</text>
+                <text x="70" y="42" font-size="9.5" text-anchor="middle" fill="#ef4444">(32 MB — too big!)</text>
                 <rect x="24" y="52" width="38" height="38" rx="3" fill="#10b981" fill-opacity="0.35" stroke="#10b981" stroke-width="2"/>
                 <text x="43" y="74" font-size="9" font-weight="700" text-anchor="middle" fill="#10b981">64×64</text>
-                <text x="70" y="106" font-size="9" text-anchor="middle" fill="#64748b">Tile = 32 KB</text>
+                <text x="70" y="106" font-size="9" text-anchor="middle" fill="#64748b">1 Block = 32 KB</text>
 
                 <path d="M138 70 L185 70" stroke="#10b981" stroke-width="2.5" marker-end="url(#arr)"/>
                 <rect x="192" y="22" width="215" height="86" rx="8" fill="#064e3b" fill-opacity="0.12" stroke="#10b981" stroke-width="1.5"/>
-                <text x="300" y="44" font-size="11" font-weight="700" text-anchor="middle" fill="#10b981">L1 / L2 Cache (32 KB – 256 KB)</text>
-                <text x="300" y="64" font-size="10" text-anchor="middle" fill="currentColor">Tile stays resident for 64×64×64 ops</text>
-                <text x="300" y="84" font-size="10" font-weight="700" text-anchor="middle" fill="#10b981">✓ 98% Cache Hit Rate (~1–4 ns)</text>
+                <text x="300" y="44" font-size="11" font-weight="700" text-anchor="middle" fill="#10b981">Fast CPU Memory (32 KB – 256 KB)</text>
+                <text x="300" y="64" font-size="10" text-anchor="middle" fill="currentColor">Small block stays here and gets reused!</text>
+                <text x="300" y="84" font-size="10" font-weight="700" text-anchor="middle" fill="#10b981">✓ Almost zero slow RAM trips (~1–4 ns)</text>
               </svg>
             </div>
             <div class="cmd-code-stack">
               <div class="cmd-snippet">
-                <div class="cmd-snippet-hdr good">✓ Good: Cache-blocked (tiled) matrix multiply</div>
-                <pre><code>#define BS 64 // 64*64*8B = 32 KB fits in L1d
+                <div class="cmd-snippet-hdr good">✓ Fast: Work on 64×64 blocks at a time</div>
+                <pre><code>#define BS 64 // 64*64*8 bytes = 32 KB (fits in L1)
 for (int ii = 0; ii &lt; N; ii += BS)
   for (int kk = 0; kk &lt; N; kk += BS)
     for (int jj = 0; jj &lt; N; jj += BS)
@@ -1164,114 +1164,114 @@ for (int ii = 0; ii &lt; N; ii += BS)
           </div>
         </div>
 
-        <!-- 5. Buffer All I/O and System Calls -->
+        <!-- 5. Read and write in big chunks -->
         <div class="cmd-card">
-          <h3>5. Buffer All I/O and System Calls</h3>
-          <p class="cmd-rule"><strong>Rule:</strong> Wrap file, console, and socket I/O in memory buffers (e.g., 64 KiB chunks) to batch system calls.</p>
-          <p class="cmd-exp"><strong>Explanation:</strong> Every system call (<code>read</code>, <code>write</code>) forces a User-to-Kernel mode switch (~1,000+ clock cycles). Unbuffered 1-byte I/O spends 99% of time in kernel context transitions.</p>
+          <h3>5. Fetch and Write in Big Chunks, Not 1 Byte at a Time</h3>
+          <p class="cmd-rule"><strong>Rule:</strong> Limit the number of trips to the OS, disk, or memory by collecting data into a big chunk (like 64 KB) instead of sending 1 byte at a time.</p>
+          <p class="cmd-exp"><strong>Why:</strong> Every time you ask the OS to read or write 1 byte (a system call), your program has to pause and hand control to the OS (~1,000+ wasted cycles). Putting 65,536 bytes into a buffer first and sending it in 1 trip is hundreds of times faster.</p>
           <div class="cmd-split">
             <div class="cmd-visual">
-              <div class="cmd-visual-title">Hardware View: Ring 3 (User) ↔ Ring 0 (Kernel) Syscall Bridge</div>
+              <div class="cmd-visual-title">Hardware Picture: 65,536 Small Trips vs. 1 Big Chunk Trip</div>
               <svg viewBox="0 0 420 125" xmlns="http://www.w3.org/2000/svg">
                 <rect x="8" y="10" width="120" height="105" rx="6" fill="#3b82f6" fill-opacity="0.12" stroke="#3b82f6"/>
-                <text x="68" y="30" font-size="10.5" font-weight="700" text-anchor="middle" fill="#3b82f6">User Space (Ring 3)</text>
-                <rect x="20" y="42" width="96" height="24" rx="4" fill="#3b82f6"/><text x="68" y="58" font-size="9.5" text-anchor="middle" fill="#fff" font-weight="700">64 KiB Buffer</text>
-                <text x="68" y="88" font-size="9.5" text-anchor="middle" fill="#10b981" font-weight="700">Collects 65,536 B</text>
-                <text x="68" y="102" font-size="9.5" text-anchor="middle" fill="#10b981">in RAM (~1 ns)</text>
+                <text x="68" y="30" font-size="10.5" font-weight="700" text-anchor="middle" fill="#3b82f6">Your Program</text>
+                <rect x="20" y="42" width="96" height="24" rx="4" fill="#3b82f6"/><text x="68" y="58" font-size="9.5" text-anchor="middle" fill="#fff" font-weight="700">64 KB Box</text>
+                <text x="68" y="88" font-size="9.5" text-anchor="middle" fill="#10b981" font-weight="700">Fill 65,536 bytes</text>
+                <text x="68" y="102" font-size="9.5" text-anchor="middle" fill="#10b981">in RAM first</text>
 
                 <rect x="148" y="25" width="115" height="72" rx="6" fill="#f59e0b" fill-opacity="0.15" stroke="#f59e0b"/>
-                <text x="205" y="46" font-size="10" font-weight="700" text-anchor="middle" fill="#d97706">Syscall Bridge</text>
+                <text x="205" y="46" font-size="10" font-weight="700" text-anchor="middle" fill="#d97706">Trip to OS</text>
                 <text x="205" y="62" font-size="9.5" text-anchor="middle" fill="currentColor">~1,000+ cycles</text>
-                <text x="205" y="78" font-size="9" text-anchor="middle" fill="#ef4444">Unbuffered: 65,536×</text>
-                <text x="205" y="90" font-size="9" text-anchor="middle" fill="#10b981" font-weight="700">Buffered: 1×!</text>
+                <text x="205" y="78" font-size="9" text-anchor="middle" fill="#ef4444">1 byte: 65,536 trips</text>
+                <text x="205" y="90" font-size="9" text-anchor="middle" fill="#10b981" font-weight="700">64 KB: 1 trip!</text>
 
                 <rect x="282" y="10" width="130" height="105" rx="6" fill="#64748b" fill-opacity="0.12" stroke="#64748b"/>
-                <text x="347" y="30" font-size="10.5" font-weight="700" text-anchor="middle" fill="currentColor">Kernel / NVMe (Ring 0)</text>
-                <text x="347" y="62" font-size="9.5" text-anchor="middle" fill="currentColor">VFS Page Cache</text>
-                <text x="347" y="80" font-size="9.5" text-anchor="middle" fill="currentColor">DMA → SSD / Disk</text>
+                <text x="347" y="30" font-size="10.5" font-weight="700" text-anchor="middle" fill="currentColor">OS / SSD Disk</text>
+                <text x="347" y="62" font-size="9.5" text-anchor="middle" fill="currentColor">OS Memory Cache</text>
+                <text x="347" y="80" font-size="9.5" text-anchor="middle" fill="currentColor">Saves to SSD</text>
               </svg>
             </div>
             <div class="cmd-code-stack">
               <div class="cmd-snippet">
-                <div class="cmd-snippet-hdr bad">✗ Bad: 1-byte syscall per iteration</div>
+                <div class="cmd-snippet-hdr bad">✗ Slow: 65,536 separate trips to the OS</div>
                 <pre><code>for (int i = 0; i &lt; 65536; i++)
-  write(fd, &amp;byte[i], 1); // 65,536 kernel transitions!</code></pre>
+  write(fd, &amp;byte[i], 1); // 1 byte per trip!</code></pre>
               </div>
               <div class="cmd-snippet">
-                <div class="cmd-snippet-hdr good">✓ Good: Batched 64 KiB buffered write</div>
+                <div class="cmd-snippet-hdr good">✓ Fast: Collect 64 KB, send in 1 trip</div>
                 <pre><code>char buf[65536];
 setvbuf(fp, buf, _IOFBF, sizeof(buf));
-fwrite(data, 1, 65536, fp); // 1 kernel transition!</code></pre>
+fwrite(data, 1, 65536, fp); // 1 trip total!</code></pre>
               </div>
             </div>
           </div>
         </div>
 
-        <!-- 6. Avoid Heap Allocation Churn -->
+        <!-- 6. Reuse memory -->
         <div class="cmd-card">
-          <h3>6. Avoid Heap Allocation Churn in Inner Loops</h3>
-          <p class="cmd-rule"><strong>Rule:</strong> Allocate buffers once on the stack or reuse a single pre-allocated memory pool instead of calling <code>malloc()</code> / <code>free()</code> repeatedly.</p>
-          <p class="cmd-exp"><strong>Explanation:</strong> Frequent heap allocations introduce allocator lock contention across threads, memory fragmentation, and expensive kernel syscalls (<code>brk</code>/<code>mmap</code>).</p>
+          <h3>6. Create Memory Once, Reuse It Inside Loops</h3>
+          <p class="cmd-rule"><strong>Rule:</strong> Allocate your array or buffer once before the loop starts, and reuse it instead of calling <code>malloc()</code> and <code>free()</code> inside the loop.</p>
+          <p class="cmd-exp"><strong>Why:</strong> Every <code>malloc()</code> and <code>free()</code> has to search for free space, lock shared tables, and sometimes ask the OS for more RAM. Doing this millions of times inside a loop wastes huge amounts of time.</p>
           <div class="cmd-split">
             <div class="cmd-visual">
-              <div class="cmd-visual-title">Hardware View: Heap Allocator Overhead vs. Stack / Pool Reuse</div>
+              <div class="cmd-visual-title">Hardware Picture: Asking for New Memory vs. Reusing One Buffer</div>
               <svg viewBox="0 0 420 120" xmlns="http://www.w3.org/2000/svg">
                 <rect x="10" y="10" width="400" height="46" rx="6" fill="#7f1d1d" fill-opacity="0.12" stroke="#ef4444"/>
-                <text x="20" y="28" font-size="10.5" font-weight="700" fill="#ef4444">Inside-Loop malloc/free (1,000,000×):</text>
-                <text x="20" y="45" font-size="10" fill="currentColor">Thread → Arena Lock → Free-List Search → brk/mmap Syscall → Zeroing</text>
+                <text x="20" y="28" font-size="10.5" font-weight="700" fill="#ef4444">Inside Loop (`malloc` + `free` 1,000,000 times):</text>
+                <text x="20" y="45" font-size="10" fill="currentColor">Wait for Lock → Search Free List → Ask OS for RAM → Clear Memory</text>
 
                 <rect x="10" y="66" width="400" height="44" rx="6" fill="#064e3b" fill-opacity="0.12" stroke="#10b981"/>
-                <text x="20" y="84" font-size="10.5" font-weight="700" fill="#10b981">Pre-Allocated Pool / Stack Buffer (1×):</text>
-                <text x="20" y="101" font-size="10" fill="currentColor">SP register add (1 cycle) or reuse hot L1 cache buffer (~1 ns, 0 locks)</text>
+                <text x="20" y="84" font-size="10.5" font-weight="700" fill="#10b981">Allocated Once Before Loop:</text>
+                <text x="20" y="101" font-size="10" fill="currentColor">Same memory stays warm in fast CPU cache (~1 ns, no waiting)</text>
               </svg>
             </div>
             <div class="cmd-code-stack">
               <div class="cmd-snippet">
-                <div class="cmd-snippet-hdr bad">✗ Bad: Allocating &amp; freeing every iteration</div>
+                <div class="cmd-snippet-hdr bad">✗ Slow: Asking &amp; returning memory every time</div>
                 <pre><code>for (int i = 0; i &lt; N; i++) {
   double *tmp = malloc(1024 * sizeof(double));
   process(tmp);
-  free(tmp); // allocator churn!
+  free(tmp); // slow!
 }</code></pre>
               </div>
               <div class="cmd-snippet">
-                <div class="cmd-snippet-hdr good">✓ Good: Hoist allocation outside the loop</div>
+                <div class="cmd-snippet-hdr good">✓ Fast: Ask once, reuse every time</div>
                 <pre><code>double *tmp = malloc(1024 * sizeof(double));
 for (int i = 0; i &lt; N; i++)
-  process(tmp); // reuses hot L1 cache lines
+  process(tmp); // reuses the same memory!
 free(tmp);</code></pre>
               </div>
             </div>
           </div>
         </div>
 
-        <!-- 7. Enable Auto-Vectorization -->
+        <!-- 7. Do 4 numbers at once -->
         <div class="cmd-card">
-          <h3>7. Enable Auto-Vectorization with <code>restrict</code> and <code>-O3 -march=native</code></h3>
-          <p class="cmd-rule"><strong>Rule:</strong> Use the <code>restrict</code> keyword to promise no pointer aliasing and compile with aggressive optimization flags.</p>
-          <p class="cmd-exp"><strong>Explanation:</strong> SIMD instructions (AVX2/AVX-512) crunch 4 to 8 floating-point numbers in a single clock cycle. Without <code>restrict</code>, compilers must assume pointers might overlap, disabling vectorization.</p>
+          <h3>7. Let the CPU Do 4 Numbers at Once (Use <code>-O3 -march=native</code> &amp; <code>restrict</code>)</h3>
+          <p class="cmd-rule"><strong>Rule:</strong> Compile with <code>-O3 -march=native</code> and add <code>restrict</code> to array pointers when they do not point to the same array.</p>
+          <p class="cmd-exp"><strong>Why:</strong> Modern CPUs have wide math lanes (SIMD) that can add or multiply 4 numbers in a single step instead of 1. Without <code>restrict</code>, the compiler plays it safe and does 1 number at a time in case your input and output arrays overlap.</p>
           <div class="cmd-split">
             <div class="cmd-visual">
-              <div class="cmd-visual-title">Hardware View: Scalar ALU (64-bit) vs. AVX2 SIMD (256-bit)</div>
+              <div class="cmd-visual-title">Hardware Picture: 1 Number at a Time vs. 4 Numbers at Once</div>
               <svg viewBox="0 0 420 125" xmlns="http://www.w3.org/2000/svg">
-                <text x="10" y="20" font-size="10.5" font-weight="700" fill="#ef4444">Scalar (Aliasing possible): 1 double / cycle</text>
-                <rect x="10" y="27" width="60" height="24" rx="4" fill="#ef4444"/><text x="40" y="43" font-size="10" text-anchor="middle" fill="#fff" font-weight="700">f64[0]</text>
-                <text x="82" y="43" font-size="10" fill="#64748b">× 4 cycles needed for 4 elements</text>
+                <text x="10" y="20" font-size="10.5" font-weight="700" fill="#ef4444">1 by 1 (Slow): 1 number per step</text>
+                <rect x="10" y="27" width="60" height="24" rx="4" fill="#ef4444"/><text x="40" y="43" font-size="10" text-anchor="middle" fill="#fff" font-weight="700">num[0]</text>
+                <text x="82" y="43" font-size="10" fill="#64748b">Needs 4 steps to finish 4 numbers</text>
 
-                <text x="10" y="72" font-size="10.5" font-weight="700" fill="#10b981">AVX2 SIMD (with restrict + -march=native): 4 doubles / cycle!</text>
-                <rect x="10" y="79" width="64" height="26" rx="4" fill="#10b981"/><text x="42" y="96" font-size="10" text-anchor="middle" fill="#fff" font-weight="700">f64[0]</text>
-                <rect x="76" y="79" width="64" height="26" rx="4" fill="#10b981"/><text x="108" y="96" font-size="10" text-anchor="middle" fill="#fff" font-weight="700">f64[1]</text>
-                <rect x="142" y="79" width="64" height="26" rx="4" fill="#10b981"/><text x="174" y="96" font-size="10" text-anchor="middle" fill="#fff" font-weight="700">f64[2]</text>
-                <rect x="208" y="79" width="64" height="26" rx="4" fill="#10b981"/><text x="240" y="96" font-size="10" text-anchor="middle" fill="#fff" font-weight="700">f64[3]</text>
-                <text x="282" y="96" font-size="10.5" fill="#10b981" font-weight="700">256-bit YMM Reg</text>
+                <text x="10" y="72" font-size="10.5" font-weight="700" fill="#10b981">Wide CPU Lane (with -O3 &amp; restrict): 4 numbers in 1 step!</text>
+                <rect x="10" y="79" width="64" height="26" rx="4" fill="#10b981"/><text x="42" y="96" font-size="10" text-anchor="middle" fill="#fff" font-weight="700">num[0]</text>
+                <rect x="76" y="79" width="64" height="26" rx="4" fill="#10b981"/><text x="108" y="96" font-size="10" text-anchor="middle" fill="#fff" font-weight="700">num[1]</text>
+                <rect x="142" y="79" width="64" height="26" rx="4" fill="#10b981"/><text x="174" y="96" font-size="10" text-anchor="middle" fill="#fff" font-weight="700">num[2]</text>
+                <rect x="208" y="79" width="64" height="26" rx="4" fill="#10b981"/><text x="240" y="96" font-size="10" text-anchor="middle" fill="#fff" font-weight="700">num[3]</text>
+                <text x="282" y="96" font-size="10.5" fill="#10b981" font-weight="700">4× faster math!</text>
               </svg>
             </div>
             <div class="cmd-code-stack">
               <div class="cmd-snippet">
-                <div class="cmd-snippet-hdr good">✓ Good: Promise non-aliasing pointers + native SIMD</div>
-                <pre><code>// Compile: gcc -O3 -march=native -ffast-math
-void saxpy(int n, double a,
-           double * restrict y, const double * restrict x) {
+                <div class="cmd-snippet-hdr good">✓ Fast: Tell compiler arrays are separate</div>
+                <pre><code>// Build with: gcc -O3 -march=native app.c
+void add_scaled(int n, double a,
+                double * restrict y, const double * restrict x) {
   for (int i = 0; i &lt; n; i++) y[i] += a * x[i];
 }</code></pre>
               </div>
@@ -1279,116 +1279,116 @@ void saxpy(int n, double a,
           </div>
         </div>
 
-        <!-- 8. Beware of Quadratic Rescans -->
+        <!-- 8. Do not scan from the beginning every time -->
         <div class="cmd-card">
-          <h3>8. Beware of Quadratic Rescans (O(N²))</h3>
-          <p class="cmd-rule"><strong>Rule:</strong> Track length cursors/end pointers instead of rescanning strings or buffers from byte 0 inside loops.</p>
-          <p class="cmd-exp"><strong>Explanation:</strong> Unchecked functions like <code>strcat</code> rescan from the beginning every iteration, turning linear O(N) routines into quadratic O(N²) bottlenecks that freeze at scale.</p>
+          <h3>8. Do Not Scan From the Beginning Every Time</h3>
+          <p class="cmd-rule"><strong>Rule:</strong> Remember where the end of your string or list is, instead of searching from index 0 on every loop step.</p>
+          <p class="cmd-exp"><strong>Why:</strong> Functions like <code>strcat()</code> start from the very first letter every single time to find the end of the string. If you call it 50,000 times, your program re-reads the same text over a billion times and becomes terribly slow.</p>
           <div class="cmd-split">
             <div class="cmd-visual">
-              <div class="cmd-visual-title">Memory Scan Pattern: O(N²) Rescan vs. O(N) Tail Cursor</div>
+              <div class="cmd-visual-title">Memory Work: Re-reading From Start vs. Remembering the End</div>
               <svg viewBox="0 0 420 120" xmlns="http://www.w3.org/2000/svg">
-                <text x="10" y="18" font-size="10.5" font-weight="700" fill="#ef4444">strcat() in loop: Re-reads 0 → end every time (O(N²))</text>
-                <rect x="10" y="25" width="40" height="10" fill="#ef4444"/><text x="56" y="34" font-size="9" fill="#64748b">iter 1</text>
-                <rect x="10" y="38" width="90" height="10" fill="#ef4444"/><text x="106" y="47" font-size="9" fill="#64748b">iter 2 (re-reads iter 1!)</text>
-                <rect x="10" y="51" width="160" height="10" fill="#ef4444"/><text x="176" y="60" font-size="9" fill="#64748b">iter 3 (re-reads 1+2!)</text>
+                <text x="10" y="18" font-size="10.5" font-weight="700" fill="#ef4444">`strcat()` in loop: Re-reads from index 0 every time</text>
+                <rect x="10" y="25" width="40" height="10" fill="#ef4444"/><text x="56" y="34" font-size="9" fill="#64748b">step 1</text>
+                <rect x="10" y="38" width="90" height="10" fill="#ef4444"/><text x="106" y="47" font-size="9" fill="#64748b">step 2 (re-reads step 1!)</text>
+                <rect x="10" y="51" width="160" height="10" fill="#ef4444"/><text x="176" y="60" font-size="9" fill="#64748b">step 3 (re-reads 1 &amp; 2!)</text>
 
-                <text x="10" y="84" font-size="10.5" font-weight="700" fill="#10b981">Tail Pointer: Jumps straight to end (O(N))</text>
+                <text x="10" y="84" font-size="10.5" font-weight="700" fill="#10b981">Keep `end` pointer: Jump straight to the end in 1 step</text>
                 <rect x="10" y="92" width="40" height="12" fill="#10b981"/>
                 <rect x="52" y="92" width="50" height="12" fill="#10b981"/>
                 <rect x="104" y="92" width="70" height="12" fill="#10b981"/>
-                <text x="182" y="102" font-size="10" fill="#10b981" font-weight="700">← end pointer advances once</text>
+                <text x="182" y="102" font-size="10" fill="#10b981" font-weight="700">← `end` moves forward once</text>
               </svg>
             </div>
             <div class="cmd-code-stack">
               <div class="cmd-snippet">
-                <div class="cmd-snippet-hdr bad">✗ Bad: O(N²) — scans from dst[0] every call</div>
+                <div class="cmd-snippet-hdr bad">✗ Slow: Searches from dst[0] every step</div>
                 <pre><code>for (int i = 0; i &lt; 50000; i++)
-  strcat(dst, chunk); // 1.25 billion wasted reads!</code></pre>
+  strcat(dst, chunk); // re-scans whole string!</code></pre>
               </div>
               <div class="cmd-snippet">
-                <div class="cmd-snippet-hdr good">✓ Good: O(N) — maintain tail cursor</div>
+                <div class="cmd-snippet-hdr good">✓ Fast: Remember where the end is</div>
                 <pre><code>char *end = dst;
 for (int i = 0; i &lt; 50000; i++)
-  end += sprintf(end, "%s", chunk); // O(N) total</code></pre>
+  end += sprintf(end, "%s", chunk); // moves forward only</code></pre>
               </div>
             </div>
           </div>
         </div>
 
-        <!-- 9. Prevent False Sharing -->
+        <!-- 9. Keep each thread's counter in its own 64-byte space -->
         <div class="cmd-card">
-          <h3>9. Prevent False Sharing in Multi-Threaded Code</h3>
-          <p class="cmd-rule"><strong>Rule:</strong> Pad structures or align thread-local variables to 64-byte boundaries (<code>alignas(64)</code>).</p>
-          <p class="cmd-exp"><strong>Explanation:</strong> When multiple CPU cores write to independent variables residing on the same 64-byte cache line, cache coherency (MESI) forces the line to bounce between core L1 caches, destroying multi-core scaling.</p>
+          <h3>9. Keep Each Thread's Data in Its Own 64-Byte Space</h3>
+          <p class="cmd-rule"><strong>Rule:</strong> In multi-threaded programs, put at least 64 bytes of space between variables updated by different threads (use <code>_Alignas(64)</code>).</p>
+          <p class="cmd-exp"><strong>Why:</strong> CPU cores share memory in 64-byte chunks. If Thread 0 and Thread 1 update two counters sitting right next to each other in the same 64-byte chunk, the two CPU cores keep fighting over that chunk and slow each other down.</p>
           <div class="cmd-split">
             <div class="cmd-visual">
-              <div class="cmd-visual-title">Hardware View: MESI Cache-Line Ping-Pong vs. 64-Byte Padding</div>
+              <div class="cmd-visual-title">Hardware Picture: Two Cores Fighting vs. Separate Spaces</div>
               <svg viewBox="0 0 420 130" xmlns="http://www.w3.org/2000/svg">
                 <rect x="8" y="8" width="195" height="114" rx="6" fill="#7f1d1d" fill-opacity="0.1" stroke="#ef4444"/>
-                <text x="105" y="25" font-size="10.5" font-weight="700" text-anchor="middle" fill="#ef4444">False Sharing (Same 64B Line)</text>
+                <text x="105" y="25" font-size="10.5" font-weight="700" text-anchor="middle" fill="#ef4444">Too Close (Same 64B Chunk)</text>
                 <rect x="18" y="34" width="60" height="24" rx="4" fill="#3b82f6"/><text x="48" y="50" font-size="9.5" text-anchor="middle" fill="#fff" font-weight="700">Core 0</text>
                 <rect x="132" y="34" width="60" height="24" rx="4" fill="#3b82f6"/><text x="162" y="50" font-size="9.5" text-anchor="middle" fill="#fff" font-weight="700">Core 1</text>
                 <text x="105" y="50" font-size="10" text-anchor="middle" fill="#ef4444" font-weight="700">⇄</text>
                 <rect x="26" y="72" width="158" height="32" rx="4" fill="#ef4444" fill-opacity="0.2" stroke="#ef4444"/>
                 <text x="66" y="92" font-size="10" text-anchor="middle" fill="currentColor" font-weight="700">c[0]</text>
                 <text x="142" y="92" font-size="10" text-anchor="middle" fill="currentColor" font-weight="700">c[1]</text>
-                <text x="105" y="116" font-size="9" text-anchor="middle" fill="#ef4444">Invalidations stall both cores!</text>
+                <text x="105" y="116" font-size="9" text-anchor="middle" fill="#ef4444">Cores fight over the same chunk!</text>
 
                 <rect x="215" y="8" width="197" height="114" rx="6" fill="#064e3b" fill-opacity="0.1" stroke="#10b981"/>
-                <text x="313" y="25" font-size="10.5" font-weight="700" text-anchor="middle" fill="#10b981">Aligned (Separate 64B Lines)</text>
+                <text x="313" y="25" font-size="10.5" font-weight="700" text-anchor="middle" fill="#10b981">64 Bytes Apart (Separate Chunks)</text>
                 <rect x="225" y="34" width="60" height="24" rx="4" fill="#10b981"/><text x="255" y="50" font-size="9.5" text-anchor="middle" fill="#fff" font-weight="700">Core 0</text>
                 <rect x="341" y="34" width="60" height="24" rx="4" fill="#10b981"/><text x="371" y="50" font-size="9.5" text-anchor="middle" fill="#fff" font-weight="700">Core 1</text>
                 <rect x="225" y="72" width="76" height="32" rx="4" fill="#10b981" fill-opacity="0.2" stroke="#10b981"/><text x="263" y="92" font-size="10" text-anchor="middle" fill="currentColor" font-weight="700">c[0] (64B)</text>
                 <rect x="325" y="72" width="76" height="32" rx="4" fill="#10b981" fill-opacity="0.2" stroke="#10b981"/><text x="363" y="92" font-size="10" text-anchor="middle" fill="currentColor" font-weight="700">c[1] (64B)</text>
-                <text x="313" y="116" font-size="9" text-anchor="middle" fill="#10b981">✓ Zero cache ping-pong!</text>
+                <text x="313" y="116" font-size="9" text-anchor="middle" fill="#10b981">✓ Both cores run at full speed!</text>
               </svg>
             </div>
             <div class="cmd-code-stack">
               <div class="cmd-snippet">
-                <div class="cmd-snippet-hdr bad">✗ Bad: Adjacent counters share 1 cache line</div>
-                <pre><code>long long counters[4]; // all 4 sit in 32 bytes!</code></pre>
+                <div class="cmd-snippet-hdr bad">✗ Slow: All 4 counters sit in the same 64B chunk</div>
+                <pre><code>long long counters[4]; // cores slow each other down</code></pre>
               </div>
               <div class="cmd-snippet">
-                <div class="cmd-snippet-hdr good">✓ Good: Pad each counter to 64 bytes (C11)</div>
+                <div class="cmd-snippet-hdr good">✓ Fast: Give each counter its own 64-byte space</div>
                 <pre><code>struct { _Alignas(64) long long val; } counters[4];</code></pre>
               </div>
             </div>
           </div>
         </div>
 
-        <!-- 10. Benchmark with Statistical Rigor -->
+        <!-- 10. Run many times and take the middle value -->
         <div class="cmd-card">
-          <h3>10. Benchmark with Statistical Rigor</h3>
-          <p class="cmd-rule"><strong>Rule:</strong> Run multiple trials, discard warmup runs, use a monotonic clock, and report median and variance.</p>
-          <p class="cmd-exp"><strong>Explanation:</strong> Single benchmark runs are easily skewed by cold caches, OS background scheduler jitter, thermal throttling, and CPU frequency ramp-up. Rigorous stats ensure measured gains are real.</p>
+          <h3>10. Run Your Test Many Times and Take the Middle Value</h3>
+          <p class="cmd-rule"><strong>Rule:</strong> Do 1 warm-up run first, then time your code 5–7 times using a steady timer and pick the middle value (median).</p>
+          <p class="cmd-exp"><strong>Why:</strong> A single timing run is often wrong: the first run is slow because memory is empty, and background apps on your laptop can cause sudden random spikes. Taking the middle value ignores those spikes.</p>
           <div class="cmd-split">
             <div class="cmd-visual">
-              <div class="cmd-visual-title">Measurement View: Warmup + Multi-Trial Median</div>
+              <div class="cmd-visual-title">Timing Chart: Warm-up + 5 Runs → Pick the Middle Value</div>
               <svg viewBox="0 0 420 120" xmlns="http://www.w3.org/2000/svg">
                 <line x1="20" y1="92" x2="405" y2="92" stroke="#64748b" stroke-width="1.5"/>
                 <rect x="28" y="24" width="36" height="68" rx="3" fill="#94a3b8"/><text x="46" y="106" font-size="8.5" text-anchor="middle" fill="#64748b">Warmup</text>
-                <text x="46" y="18" font-size="8.5" text-anchor="middle" fill="#64748b">Cold</text>
-                <rect x="82" y="54" width="36" height="38" rx="3" fill="#3b82f6"/><text x="100" y="106" font-size="8.5" text-anchor="middle" fill="currentColor">T1</text>
-                <rect x="132" y="56" width="36" height="36" rx="3" fill="#10b981"/><text x="150" y="106" font-size="8.5" text-anchor="middle" fill="#10b981" font-weight="700">Median</text>
-                <rect x="182" y="55" width="36" height="37" rx="3" fill="#3b82f6"/><text x="200" y="106" font-size="8.5" text-anchor="middle" fill="currentColor">T3</text>
-                <rect x="232" y="30" width="36" height="62" rx="3" fill="#ef4444"/><text x="250" y="106" font-size="8.5" text-anchor="middle" fill="#ef4444">OS Spike</text>
-                <rect x="282" y="57" width="36" height="35" rx="3" fill="#3b82f6"/><text x="300" y="106" font-size="8.5" text-anchor="middle" fill="currentColor">T5</text>
-                <text x="366" y="62" font-size="10" font-weight="700" fill="#10b981" text-anchor="middle">Median ignores</text>
-                <text x="366" y="75" font-size="10" font-weight="700" fill="#10b981" text-anchor="middle">OS jitter spikes</text>
+                <text x="46" y="18" font-size="8.5" text-anchor="middle" fill="#64748b">Slow</text>
+                <rect x="82" y="54" width="36" height="38" rx="3" fill="#3b82f6"/><text x="100" y="106" font-size="8.5" text-anchor="middle" fill="currentColor">Run 1</text>
+                <rect x="132" y="56" width="36" height="36" rx="3" fill="#10b981"/><text x="150" y="106" font-size="8.5" text-anchor="middle" fill="#10b981" font-weight="700">Middle</text>
+                <rect x="182" y="55" width="36" height="37" rx="3" fill="#3b82f6"/><text x="200" y="106" font-size="8.5" text-anchor="middle" fill="currentColor">Run 3</text>
+                <rect x="232" y="30" width="36" height="62" rx="3" fill="#ef4444"/><text x="250" y="106" font-size="8.5" text-anchor="middle" fill="#ef4444">Spike</text>
+                <rect x="282" y="57" width="36" height="35" rx="3" fill="#3b82f6"/><text x="300" y="106" font-size="8.5" text-anchor="middle" fill="currentColor">Run 5</text>
+                <text x="366" y="62" font-size="10" font-weight="700" fill="#10b981" text-anchor="middle">Middle value</text>
+                <text x="366" y="75" font-size="10" font-weight="700" fill="#10b981" text-anchor="middle">ignores spikes</text>
               </svg>
             </div>
             <div class="cmd-code-stack">
               <div class="cmd-snippet">
-                <div class="cmd-snippet-hdr good">✓ Good: Warmup + CLOCK_MONOTONIC + Median</div>
-                <pre><code>run_kernel(); // 1. Warmup (populate L1/L2 &amp; boost clock)
+                <div class="cmd-snippet-hdr good">✓ Good: 1 warm-up + 7 timed runs</div>
+                <pre><code>run_my_code(); // 1. Warm-up run (not timed)
 for (int t = 0; t &lt; 7; t++) {
   clock_gettime(CLOCK_MONOTONIC, &amp;t0);
-  run_kernel();
+  run_my_code();
   clock_gettime(CLOCK_MONOTONIC, &amp;t1);
   samples[t] = elapsed_ms(t0, t1);
 }
-// Sort samples[] and report samples[3] (median)</code></pre>
+// Sort samples[] and pick samples[3] (the middle value)</code></pre>
               </div>
             </div>
           </div>
